@@ -68,7 +68,7 @@ shell(uid2000, Enforcing) → 临时 root（uid0+full caps+shell 域）→ Kerne
 ## 3. 方案决策
 - **D1**：移植 real_cred 模式（oracle 验证后写、`setcon`、免符号表）；W61821（468 符号表）备选保留。
 - **D2**：独立静态 ELF asset（GPL-2.0 源码 + LICENSE/NOTICE，独立进程）。
-- **D3**：优先用现有 assets `ksud`（v3.3.1）`late-load --kmi android17-6.18 --allow-shell`；失败切管理器 `libksud.so`。
+- **D3**：优先用现有 assets `ksud`（v3.3.2）`late-load --kmi android17-6.18 --allow-shell`；失败切管理器 `libksud.so`。
 - **D4**：仅"零内核写前"失败可自动回退 98260；写后失败 → dirty boot，要求重启。
 - **D5**：验收前 99491 opt-in；验收后默认仍 98260。
 - **D6**：分支 `next-99491-realcred`；不碰 main。

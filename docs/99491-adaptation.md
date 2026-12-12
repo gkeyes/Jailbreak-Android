@@ -162,7 +162,7 @@ CRED_ORACLE_OK
 干净开机（boot 0098013a-b18d-4d51-bcb1-82f189dd44c3）真机结果：
 ```
 [ko] ksud installed src=/data/local/tmp/ksud dst=/data/adb/ksud
-[ko] image=/data/local/tmp/kernelsu-android17-6.18.ko size=375328
+[ko] image=/data/local/tmp/kernelsu-android17-6.18.ko size=437176
 [ko] patched=225 missing=0 slide=0x2dc9000000
 [ko] finit_module result=0 errno=0 (ok)
 [+] ko backend loaded (rc=0)
@@ -174,7 +174,7 @@ crown 管理器、`Permissive SELinux, enforcing`（KSU 自行恢复 Enforcing�
 仅 su 验收失败：finit_module 未传模块参数 `allow_shell=1`（ksud --allow-shell 会传），
 KSU 因此不向 shell(uid2000) 发 su。已补参数（env CVE99491_KSU_PARAMS 可覆盖，flags 仍为 0）。
 离线模拟（宿主机构建 exp，CVE99491_KO_SELFTEST / CVE99491_KO_SIM_FINIT）结果：
-patch 225/0、UND 225→0、非 symtab 段字节不变、225 个 st_value 全部 = 符号表+slide；
+patch 242/0、UND 242→0、非 symtab 段字节不变、242 个 st_value 全部 = 符号表+slide；
 finit 参数路径正常（宿主 ENOSYS 为 proot seccomp 拦截）。
 KO 来源：ChaYeWuu/XRING-CVE-2026-99491 `kernelsu-violin.ko`（KMI android17-6.18，
 vermagic 6.18.32，本机 6.18.21；GKI vermagic 只比对 flags，且 SHN_ABS 使内核跳过

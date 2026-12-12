@@ -19,8 +19,8 @@ public class AssetIntegrityTest {
 
     @Test
     public void ksudContractMatchesLedger() {
-        assertEquals(4990848L, AssetIntegrity.KSUD_BYTES);
-        assertEquals("4f7d5fd65631915ea579ff406bd9cbe58217f2c91dac6527f5b2f28ad4508171",
+        assertEquals(5427408L, AssetIntegrity.KSUD_BYTES);
+        assertEquals("08f891d2a58e530458d9ee0554734a351449a9b9b5929fe30287fc728b133bc4",
                 AssetIntegrity.KSUD_SHA256);
         assertEquals(64, AssetIntegrity.KSUD_SHA256.length());
         assertTrue(AssetIntegrity.hasExpectations(AssetIntegrity.KSUD_ASSET));
@@ -56,7 +56,7 @@ public class AssetIntegrityTest {
     @Test
     public void matchingSizeAndHashIsOk() {
         AssetIntegrity.Verdict verdict = AssetIntegrity.verify(
-                4990848L, AssetIntegrity.KSUD_SHA256, 4990848L, AssetIntegrity.KSUD_SHA256, "ksud");
+                5427408L, AssetIntegrity.KSUD_SHA256, 5427408L, AssetIntegrity.KSUD_SHA256, "ksud");
         assertTrue(verdict.isOk());
         assertTrue(verdict.detail, verdict.detail.contains("校验通过"));
     }

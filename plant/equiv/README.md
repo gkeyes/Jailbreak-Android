@@ -10,7 +10,7 @@
 | `slide_probe` | 上游 MIT `src/xr98260_slide_probe.c` |
 | `pc98260-su` | 上游 MIT `src/pc98260_su.c` |
 | `uaf_plant_replay` | 上游 MIT `src/exploit-android-perf.c` |
-| `ksud` | KernelSU v3.3.1 `libksud.so`（GPL-3.0） |
+| `ksud` | KernelSU v3.3.2 `libksud.so`（GPL-3.0） |
 
 上游钉在 `tools/xring.lock.properties`（commit + tarball sha256），
 由 `tools/build_xring.sh` 下载校验后编译。

@@ -12,21 +12,21 @@
     {
       "name": "ksud",
       "path": "app/src/main/assets/ksud",
-      "size": 4990848,
-      "gitBlobSha1": "5b3b8d4a0bf749d23306995666c66fc159195d31",
-      "sha256": "4f7d5fd65631915ea579ff406bd9cbe58217f2c91dac6527f5b2f28ad4508171",
+      "size": 5427408,
+      "gitBlobSha1": "eea9ae8aec644272563bbd4b75b2d2106a5ac356",
+      "sha256": "08f891d2a58e530458d9ee0554734a351449a9b9b5929fe30287fc728b133bc4",
       "origin": "upstream-prebuilt",
       "upstream": {
         "repo": "tiann/KernelSU",
-        "tag": "v3.3.1",
-        "apk": "KernelSU_v3.3.1_32680-release.apk",
-        "apkSha256": "b4a059ace71de2fa65cc7f12b1c58d55fc23ab25e057ee4230ce779742abe450",
+        "tag": "v3.3.2",
+        "apk": "KernelSU_v3.3.2_32767-release.apk",
+        "apkSha256": "6ec8cf9be90b88328e9298702b43be42c1d12f8843c34dddf8de6bee38115790",
         "entry": "lib/arm64-v8a/libksud.so",
-        "note": "上游另有独立发布的 ksud-aarch64-linux-android（6,402,736 字节，sha256 049491e2…bfb1b），与本文件不是同一产物，不可混用"
+        "note": "上游另有独立发布的 ksud-aarch64-linux-android，与本文件不是同一产物，不可混用"
       },
       "license": "GPL-3.0",
       "inApk": true,
-      "usedBy": "core/WorkflowEngine.runKernelSuStep() — 按需投放；设备上已有同尺寸文件时跳过 4.9 MB 重传",
+      "usedBy": "core/WorkflowEngine.runKernelSuStep() — 按需投放；设备上已有同尺寸文件时跳过 5.2 MB 重传",
       "status": "pinned",
       "action": "保持；由 tools/fetch_ksud.sh 按 tools/ksud.lock.properties 从上游重建，仓库不再是唯一副本"
     },

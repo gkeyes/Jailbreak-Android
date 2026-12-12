@@ -8,7 +8,7 @@
 | `slide_probe` | 上游 `src/xr98260_slide_probe.c` | MIT | 扫 `trace_pipe_raw` 二进制记录求 slide |
 | `pc98260-su` | 上游 `src/pc98260_su.c` | MIT | 先写 uint32 长度、再写命令 |
 | `uaf_plant_replay` | 上游 `src/exploit-android-perf.c` | MIT | CLI 仍为 `--slide/--site/--timer` |
-| `ksud` | KernelSU v3.3.1 `libksud.so` | GPL-3.0 | 上游预编译，钉版本 + 双层哈希 |
+| `ksud` | KernelSU v3.3.2 `libksud.so` | GPL-3.0 | 上游预编译，钉版本 + 双层哈希 |
 
 上游 = `Lw5959/xring-cve-2026-98260`，锚定在 `tools/xring.lock.properties`
 （commit + tarball sha256），由 `tools/build_xring.sh` 下载校验后交叉编译。

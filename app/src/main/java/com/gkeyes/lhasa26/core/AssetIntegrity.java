@@ -25,10 +25,10 @@ public final class AssetIntegrity {
     public static final String KSU_KO_ASSET = "kernelsu-android17-6.18.ko";
     public static final String CVE99491_EXP_ASSET = "cve99491_exp";
 
-    /** ksud：KernelSU v3.3.1 libksud.so（tools/assets-ledger.json, size+sha256 权威值）。 */
-    public static final long KSUD_BYTES = 4990848L;
+    /** ksud：KernelSU v3.3.2 libksud.so（tools/assets-ledger.json, size+sha256 权威值）。 */
+    public static final long KSUD_BYTES = 5427408L;
     public static final String KSUD_SHA256 =
-            "4f7d5fd65631915ea579ff406bd9cbe58217f2c91dac6527f5b2f28ad4508171";
+            "08f891d2a58e530458d9ee0554734a351449a9b9b5929fe30287fc728b133bc4";
 
     /** kernelsu ko（KMI android17-6.18）：437176 B，KernelSU v3.3.2 (32767) 上游 LKM。 */
     public static final long KSU_KO_BYTES = 437176L;

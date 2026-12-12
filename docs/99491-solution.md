@@ -52,19 +52,19 @@ mutex 全部保持原值；前面 7 字节落在结构体外的锁对象上，�
 
 - KO：`ksud` 内嵌的 `android17-6.18_kernelsu.ko`（可用 `ksud debug extract-binary` 导出；
   实测与 ChaYeWuu/XRING-CVE-2026-99491 的 `kernelsu-violin.ko` 同 sha256
-  `d848bcbeb3f4daffeea4b2ad2d70aac8f79211ce9f15f200dd87c7b8d68ebe30`）。
+  `0da628fe6f8b240bf2c17421d7d1af24293e9220497bc485baf2126f5f755d12`）。
 - vermagic `6.18.32…` 与本机 `6.18.21…` 不同仍可加载：Android GKI 只比对
   SMP/preempt/mod_unload/modversions/aarch64 标志；且所有 UND 符号被改成
   `SHN_ABS` 后内核跳过符号解析与 modversions CRC 校验。
 - 符号表：用本机真机 root 导出的 link-time kallsyms（临时 `kptr_restrict=0` 后立即恢复）
-  生成 `plant/99491/ksu_symbols.inc`；该 KO 的 225 个 UND 符号全部命中（missing=0）。
+  生成 `plant/99491/ksu_symbols.inc`；该 KO 的 242 个 UND 符号全部命中（missing=0）。
 - 运行时若内核 release 与 profile 不符，exp 会 fail-closed 拒绝加载（防止 OTA 后错地址写飞）。
 
 ## 4. 真机证据（关键一次，干净开机）
 
 ```
-[ko] ksud installed src=/data/local/tmp/ksud dst=/data/adb/ksud bytes=4990848
-[ko] image=/data/local/tmp/kernelsu-android17-6.18.ko size=375328
+[ko] ksud installed src=/data/local/tmp/ksud dst=/data/adb/ksud bytes=5427408
+[ko] image=/data/local/tmp/kernelsu-android17-6.18.ko size=437176
 [ko] patched=225 missing=0 slide=0x1771600000
 [ko] finit_module result=0 errno=0 (ok)
 MODULE_LOADED
@@ -95,7 +95,7 @@ CVE99491_SKIP_SU_CHECK=1`
 
 ## 6. 参考
 
-- KernelSU late-load / ksuinit / apply_kernelsu_rules 源码：<https://github.com/tiann/KernelSU>（v3.3.1）
+- KernelSU late-load / ksuinit / apply_kernelsu_rules 源码：<https://github.com/tiann/KernelSU>（v3.3.2）
 - 同家族漏洞实现：<https://github.com/ChaYeWuu/XRING-CVE-2026-99491>
 - Android Kernel SELinux bypass（enforcing 是正确目标、initialized 属高危目标）：
   <https://hacktricks.wiki/en/binary-exploitation/linux-kernel-exploitation/android-kernel-selinux-bypass.html>

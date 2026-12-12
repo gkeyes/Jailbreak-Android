@@ -53,7 +53,7 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
     private static final int SLIDE_PROBE_TIMEOUT_S = 12;
     private static final int DIAGNOSE_TIMEOUT_S = 25;
     /**
-     * 99491 链部署超时：exp + profile + ko(375 KB) + ksud(4.9 MB，远端已校验时跳过) 经 Shizuku
+     * 99491 链部署超时：exp + profile + ko(427 KB) + ksud(5.2 MB，远端已校验时跳过) 经 Shizuku
      * 管道投放；按路径可配置（docs/99491-test-plan.md §4）。
      */
     private static final long CVE99491_DEPLOY_TIMEOUT_MS = 60000L;

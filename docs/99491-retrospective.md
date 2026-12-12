@@ -203,7 +203,7 @@ su -c id = uid=0 ... u:r=ksu:s0
 
 ## 七、参考
 
-- KernelSU v3.3.1：<https://github.com/tiann/KernelSU>
+- KernelSU v3.3.2：<https://github.com/tiann/KernelSU>
   （`userspace/ksud/src/late_load.rs`、`userspace/ksuinit/src/lib.rs`、`kernel/core/init.c`、`kernel/selinux/rules.c`）
 - 同家族漏洞实现：<https://github.com/ChaYeWuu/XRING-CVE-2026-99491>
 - HackTricks · Android Kernel SELinux Bypass：
