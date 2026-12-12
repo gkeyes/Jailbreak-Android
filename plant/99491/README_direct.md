@@ -142,7 +142,7 @@ bash plant/99491/build.sh --self-test --src plant/99491/exp_direct.c \
 - 每次 UAF 写入约 0.5–1s（含建对/等待/回收/spray/drain），cred oracle 最多 ~4 写/候选；
   UAF 未命中可能没有写效果（脚本按标记判定，不盲目重试整链）。
 - **ko 后端前提**：`ksu_symbols.inc` 必须来自**同一 boot 导出的 link-time kallsyms**；`kernelsu.ko`
-  必须与 `android17-6.18` KMI 匹配；本机实测 patch=225、`missing=0`，`missing>2` 会拒绝加载。
+  必须与 `android17-6.18` KMI 匹配；本机实测 patch=242、`missing=0`，`missing>2` 会拒绝加载。
   finit 前由提权子进程把 ksud 复制到 `/data/adb/ksud`（KSU sucompat 前提），失败只告警。
 - **finit_module 参数**：`allow_shell=1`（与 `ksud --allow-shell` 一致；缺失时 KSU 不给 shell 发 su）。
 - `CVE99491_KSU_BACKEND`：最终流程（App）显式传 `=ko`，失败即 fail-closed（`PARKED`）；
