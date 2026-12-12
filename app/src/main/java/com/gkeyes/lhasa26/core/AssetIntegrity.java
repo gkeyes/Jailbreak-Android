@@ -30,18 +30,18 @@ public final class AssetIntegrity {
     public static final String KSUD_SHA256 =
             "4f7d5fd65631915ea579ff406bd9cbe58217f2c91dac6527f5b2f28ad4508171";
 
-    /** kernelsu ko（KMI android17-6.18）：375328 B，Lead 真机验收的最终产物。 */
-    public static final long KSU_KO_BYTES = 375328L;
+    /** kernelsu ko（KMI android17-6.18）：437176 B，KernelSU v3.3.2 (32767) 上游 LKM。 */
+    public static final long KSU_KO_BYTES = 437176L;
     public static final String KSU_KO_SHA256 =
-            "d848bcbeb3f4daffeea4b2ad2d70aac8f79211ce9f15f200dd87c7b8d68ebe30";
+            "0da628fe6f8b240bf2c17421d7d1af24293e9220497bc485baf2126f5f755d12";
 
     /**
-     * 99491 最终 exp（out16 构建：selinux_state-7 零词组开窗，只改 enforcing 字节，
-     * 不污染 initialized/policy 字段；加载成功后走成功路径，不做破坏性 restore）。
+     * 99491 最终 exp（KernelSU v3.3.2 / 32767 适配构建：242 符号表 + selinux_state-7 零词组开窗，
+     * 只改 enforcing 字节，不污染 initialized/policy 字段；加载成功后走成功路径，不做破坏性 restore）。
      */
-    public static final long CVE99491_EXP_BYTES = 800696L;
+    public static final long CVE99491_EXP_BYTES = 196544L;
     public static final String CVE99491_EXP_SHA256 =
-            "2b8843ce5b1498e2f20f56933c9533808c16194283717e4a61dcf5de7359b921";
+            "e86ab489a768c4464a8ac27465b2637095173066dc18bbcfab6f68d7544d6960";
 
     /** profile 由 Lead 在 S6/S7 后改 verified=1，size/sha 会变：不做硬编码校验，只用运行时解析。 */
     public static final long PROFILE_BYTES = 0L;

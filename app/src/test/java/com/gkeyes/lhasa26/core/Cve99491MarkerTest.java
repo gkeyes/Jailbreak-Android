@@ -30,7 +30,7 @@ public class Cve99491MarkerTest {
             + "[!] permissive window opened at selinux_state-1 (fallback path)\n"
             + "[step] direct root: ko backend (patch ELF + finit_module)\n"
             + "[ko] ksud installed src=/data/local/tmp/ksud dst=/data/adb/ksud\n"
-            + "[ko] image=/data/local/tmp/kernelsu-android17-6.18.ko size=375328\n"
+            + "[ko] image=/data/local/tmp/kernelsu-android17-6.18.ko size=437176\n"
             + "[ko] patched=225 missing=0 slide=0x2dc9000000\n"
             + "[ko] finit_module result=0 errno=0 (ok)\n"
             + "[+] ko backend loaded (rc=0)\n"

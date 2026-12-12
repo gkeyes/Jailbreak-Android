@@ -28,9 +28,9 @@ public class AssetIntegrityTest {
 
     @Test
     public void koContractMatchesLedger() {
-        assertEquals(375328L, AssetIntegrity.KSU_KO_BYTES);
+        assertEquals(437176L, AssetIntegrity.KSU_KO_BYTES);
         assertEquals("kernelsu-android17-6.18.ko", AssetIntegrity.KSU_KO_ASSET);
-        assertEquals("d848bcbeb3f4daffeea4b2ad2d70aac8f79211ce9f15f200dd87c7b8d68ebe30",
+        assertEquals("0da628fe6f8b240bf2c17421d7d1af24293e9220497bc485baf2126f5f755d12",
                 AssetIntegrity.KSU_KO_SHA256);
         assertTrue(AssetIntegrity.hasExpectations(AssetIntegrity.KSU_KO_ASSET));
         assertTrue(AssetIntegrity.verify(AssetIntegrity.KSU_KO_ASSET,
@@ -42,8 +42,8 @@ public class AssetIntegrityTest {
 
     @Test
     public void expContractMatchesLedger() {
-        assertEquals(800696L, AssetIntegrity.CVE99491_EXP_BYTES);
-        assertEquals("2b8843ce5b1498e2f20f56933c9533808c16194283717e4a61dcf5de7359b921",
+        assertEquals(196544L, AssetIntegrity.CVE99491_EXP_BYTES);
+        assertEquals("e86ab489a768c4464a8ac27465b2637095173066dc18bbcfab6f68d7544d6960",
                 AssetIntegrity.CVE99491_EXP_SHA256);
         assertTrue(AssetIntegrity.hasExpectations(AssetIntegrity.CVE99491_EXP_ASSET));
         assertTrue(AssetIntegrity.verify(AssetIntegrity.CVE99491_EXP_ASSET,
