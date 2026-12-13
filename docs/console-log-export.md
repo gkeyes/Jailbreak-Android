@@ -17,20 +17,22 @@
 摘要只由标量拼成，不含日志原文，但保留判断问题所需的前提：
 
 ```text
-app / session / elapsed_ms / retained_lines / truncated
+kind / app / session / elapsed_ms / retained_lines / truncated
 root_path / active_path / chain_elapsed_ms / stage / profile_sha256
 device / build / kernel
 ```
 
 - `kind` 说明这次会话是什么：`run`（完整提权链）、`retry_ksu`（只重试 KernelSU 接管）、
   `diagnose`（接口诊断）、`maintenance`（清理/软重启/重启）。**先看它再看别的字段**。
-- `root_path` 是**会话开始时**选中的路径，不是导出那一刻的当前选择。跑完 99491 再切回 98260 才导出，
-  摘要里仍是 `WACOM_99491`——它描述的是那次会话。
+- `root_path` 描述**这次会话属于哪条路径**，不是导出那一刻的当前选择：
+  `run`/`diagnose`/`maintenance` 记会话开始时选中的路径，`retry_ksu` 记被重试的那条链。
+  跑完 99491 再切回 98260 才导出，摘要里仍是 `WACOM_99491`。
 - `active_path` 是该会话实际执行的路径，**只在 `kind=run` 时出现**；两者不同才说明发生过自动回退。
   重试会话不写 `active_path`：引擎的 activePath 不随重试重置，写进去会把上一轮的路径说成这一次的。
 - `chain_elapsed_ms` 只在 `kind=run` 时出现，是引擎整条链的耗时；重试只跑了接管段，不谎报整链耗时。
-- `stage` 在 `run` / `retry_ksu` 会话出现，是最后推进到的步骤；`profile_sha256` 只在 99491 相关会话出现，
-  98260 链不需要它。
+- `stage` 在 `run` / `retry_ksu` 会话出现，是最后推进到的步骤（链在第一个步骤前就失败时可能没有）。
+- `profile_sha256` 只在 99491 相关会话出现：`root_path` 或 `active_path` 是 99491 即算相关
+  （含 99491 自动回退到 98260 的情况），纯 98260 会话不带它。
 - `elapsed_ms` 是界面计时：`run` 在拿到临时 ROOT 就停表，`diagnose` 是诊断耗时，`maintenance` 固定 0。
   它和 `chain_elapsed_ms` 语义不同，不要混用。
 - `device / build / kernel` 在导出时取（会话开始时设备信息可能还没读回来），能定位机型与系统版本，

@@ -137,6 +137,26 @@ public class ConsoleStateTest {
         assertEquals(false, formatted.contains("chain_elapsed_ms"));
     }
 
+    /** profile 哈希只给 99491 相关会话；判定看会话开始路径，不看导出时的当前选择。 */
+    @Test
+    public void profileRelevanceUsesSessionStartPath() {
+        ConsoleSession run = new ConsoleSession();
+        run.begin(0, ConsoleState.PATH_TIMER_98260, ConsoleSession.KIND_RUN);
+        assertEquals(false, run.profileRelevant(ConsoleState.PATH_TIMER_98260));
+        // 99491 自动回退到 98260：会话开始时选的是 99491，仍算相关。
+        assertEquals(true, run.profileRelevant(ConsoleState.PATH_WACOM_99491));
+        run.begin(0, ConsoleState.PATH_WACOM_99491, ConsoleSession.KIND_RUN);
+        assertEquals(true, run.profileRelevant(ConsoleState.PATH_TIMER_98260));
+
+        ConsoleSession retry = new ConsoleSession();
+        retry.begin(0, ConsoleState.PATH_WACOM_99491, ConsoleSession.KIND_RETRY);
+        assertEquals(true, retry.profileRelevant(ConsoleState.PATH_TIMER_98260));
+
+        ConsoleSession diag = new ConsoleSession();
+        diag.begin(0, ConsoleState.PATH_WACOM_99491, ConsoleSession.KIND_DIAGNOSE);
+        assertEquals(false, diag.profileRelevant(ConsoleState.PATH_WACOM_99491));
+    }
+
     /** 摘要只允许单行标量：换行注入会被压平，超长值会被截断。 */
     @Test
     public void attributionCannotInjectExtraLines() {

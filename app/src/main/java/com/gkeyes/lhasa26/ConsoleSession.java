@@ -55,6 +55,20 @@ final class ConsoleSession {
         return kind == KIND_RUN;
     }
 
+    /**
+     * 99491 相关会话才需要 profile 哈希。
+     *
+     * <p>判定必须用**会话开始时的路径**（重试会话记的是被重试的那条链），
+     * 不能用导出那一刻用户选中的路径——否则跑完切路径再导出会误带或误漏。
+     */
+    boolean profileRelevant(String activePath) {
+        if (!chainSession()) {
+            return false;
+        }
+        return ConsoleState.PATH_WACOM_99491.equals(rootPathKey)
+                || ConsoleState.PATH_WACOM_99491.equals(activePath);
+    }
+
     void finish(long nowMs) {
         durationMs = elapsedMs(nowMs);
         startedAt = -1;
