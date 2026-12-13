@@ -123,8 +123,12 @@ public interface CommandExecutor {
                     sink.append(chars);
                 }
             }
-        } catch (Exception ignored) {
-            // The command result is still useful when a stream closes during teardown.
+        } catch (Exception failure) {
+            // 仍然是 best-effort：保留已解出的内容，但要留痕——
+            // 否则「读取被中断」和「命令本来就没输出」在日志里长得一样，排障时会误判。
+            synchronized (sink) {
+                sink.append("\n[输出读取中断：").append(failure.getClass().getSimpleName()).append("]\n");
+            }
         }
     }
 

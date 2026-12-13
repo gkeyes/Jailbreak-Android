@@ -135,16 +135,8 @@ final class ConsoleState {
         return pathAvailable;
     }
 
-    String pathKey() {
-        return pathKey;
-    }
-
     String pathNote() {
         return pathNote;
-    }
-
-    String status() {
-        return status;
     }
 
     String kernelLabel() {

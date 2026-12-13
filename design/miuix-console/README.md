@@ -7,12 +7,21 @@
 
 **确认框统一由本模块的 `FoldDialogs` 负责。**
 
-- `FoldConsole.onRequest` 会拦截 `HELP / SETTINGS / CLEAN / SOFT_REBOOT / REBOOT`，
+- `FoldConsole.onRequest` 会拦截 `HELP / SETTINGS / CLEAN / SOFT_REBOOT / REBOOT / EXPORT_DETAIL`，
   弹一次 Miuix 玻璃态对话框；用户点“确认”之后才把事件转发给 `onEvent`。
-- 因此宿主收到 `SOFT_REBOOT` / `REBOOT` 时**必须直接执行**，不能再弹原生
+  其中 `EXPORT`（导出摘要）**不弹窗**，直接转发；只有含日志原文的 `EXPORT_DETAIL` 需要二次确认。
+- 因此宿主收到 `SOFT_REBOOT` / `REBOOT` / `EXPORT_DETAIL` 时**必须直接执行**，不能再弹原生
   `AlertDialog`——否则用户会看到两个风格不同的确认框（2026-11-23 修过一次）。
 - `HELP` 完全由本模块消费（`GlassBottomSheet` / `OverlayBottomSheet`），
   宿主侧不要保留帮助分支，那是死代码。
+
+## 日志导出
+
+「记录」页有两个入口，行为与边界见根目录 `docs/console-log-export.md`：
+
+- **导出摘要**（`FoldEvent.EXPORT`）：不含日志原文，只带版本、会话号、耗时、行数、是否截断。
+- **另存脱敏日志…**（`FoldEvent.EXPORT_DETAIL`）：走本模块的确认框，提示可能含设备信息后
+  才写入 `Download/lhasa26/`，正文经 `LogRedactor` 过滤。
 
 ## 帮助文案
 
