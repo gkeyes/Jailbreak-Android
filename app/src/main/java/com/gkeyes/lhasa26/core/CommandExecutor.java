@@ -1,6 +1,11 @@
 package com.gkeyes.lhasa26.core;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -77,15 +82,45 @@ public interface CommandExecutor {
         }
     }
 
+    /**
+     * 按 UTF-8 解码整个流，跨 read() 边界的不完整字符留到下一轮，不产生 U+FFFD。
+     *
+     * <p>之前用 {@code new String(buffer, 0, count)} 走平台默认字符集，
+     * 中文日志恰好被 8 KiB 边界切开时会变成两个乱码，按行解析失败。
+     */
     static void drain(java.io.InputStream stream, StringBuilder sink) {
+        CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPLACE)
+                .onUnmappableCharacter(CodingErrorAction.REPLACE);
+        byte[] buffer = new byte[8192];
+        ByteBuffer pending = ByteBuffer.allocate(buffer.length + 4);
         try (java.io.InputStream input = stream) {
-            byte[] buffer = new byte[8192];
             int count;
             while ((count = input.read(buffer)) >= 0) {
-                if (count > 0) {
+                if (count == 0) {
+                    continue;
+                }
+                pending.put(buffer, 0, count);
+                pending.flip();
+                // UTF-8 解出的字符数不会超过输入字节数。
+                CharBuffer chars = CharBuffer.allocate(pending.remaining() + 4);
+                decoder.decode(pending, chars, false);
+                chars.flip();
+                if (chars.hasRemaining()) {
                     synchronized (sink) {
-                        sink.append(new String(buffer, 0, count));
+                        sink.append(chars);
                     }
+                }
+                pending.compact();
+            }
+            pending.flip();
+            CharBuffer chars = CharBuffer.allocate(pending.remaining() + 4);
+            decoder.decode(pending, chars, true);
+            decoder.flush(chars);
+            chars.flip();
+            if (chars.hasRemaining()) {
+                synchronized (sink) {
+                    sink.append(chars);
                 }
             }
         } catch (Exception ignored) {

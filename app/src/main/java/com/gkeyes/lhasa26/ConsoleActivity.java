@@ -18,7 +18,6 @@ import com.gkeyes.lhasa26.core.WorkflowCallbacks;
 import com.gkeyes.lhasa26.core.WorkflowEngine;
 import com.gkeyes.lhasa26.ui.FoldConsoleView;
 import com.gkeyes.lhasa26.ui.FoldEvent;
-import com.gkeyes.lhasa26.ui.FoldUiState;
 
 import rikka.shizuku.Shizuku;
 
@@ -27,6 +26,9 @@ import rikka.shizuku.Shizuku;
  *
  * 确认框与帮助文案统一由 Compose 层（FoldDialogs）负责，宿主只执行动作：
  * 那里已经弹过一次窗，这里再弹就会出现两个风格不同的确认框。
+ *
+ * 展示状态与派生文案在 {@link ConsoleState} 里，会话日志与计时在 {@link ConsoleSession} 里；
+ * 这里只做事件搬运、生命周期和渲染。
  */
 public final class ConsoleActivity extends ComponentActivity
         implements WorkflowCallbacks, FoldConsoleView.Listener {
@@ -57,6 +59,7 @@ public final class ConsoleActivity extends ComponentActivity
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ConsoleSession session = new ConsoleSession();
+    private final ConsoleState ui = new ConsoleState();
     private String appVersion;
     private boolean logRenderPending;
     private final Runnable renderLog = () -> {
@@ -71,36 +74,17 @@ public final class ConsoleActivity extends ComponentActivity
     private final Shizuku.OnRequestPermissionResultListener permissionResultListener =
             (code, result) -> refreshAuthorization();
 
-    private String status = "准备就绪";
-    private String privilege = "未知";
-    private String authorization = "检测中";
-    private String actionLabel = "一键临时 ROOT";
-    private String stepText = "";
-    private String elapsed = "";
-    private String device = "—";
-    private String build = "—";
-    private String kernel = "—";
-    private String compatibility = "待检测";
-    private String latest = "";
-    private boolean running;
-    private boolean shizukuAlive;
-    private boolean shizukuGranted;
-    private boolean keepScreenOn = true;
-
     /** 当前选中的提权路径（持久化到 root_path，默认 98260）。 */
     private RootPath selectedRootPath = RootPath.TIMER_98260;
-    /** 99491 profile 是否可用（fail-closed：未校验/校验中一律按不可用处理）。 */
-    private boolean cve99491Available;
-    private String cve99491Reason = "";
     private boolean availabilityRequested;
 
     private final Runnable ticker = new Runnable() {
         @Override
         public void run() {
-            if (!running) {
+            if (!ui.isRunning()) {
                 return;
             }
-            elapsed = (session.elapsedMs(SystemClock.elapsedRealtime()) / 1000) + " s";
+            ui.setElapsed((session.elapsedMs(SystemClock.elapsedRealtime()) / 1000) + " s");
             render();
             handler.postDelayed(this, 1000L);
         }
@@ -118,6 +102,7 @@ public final class ConsoleActivity extends ComponentActivity
         selectedRootPath = RootPath.fromKey(
                 getPreferences(MODE_PRIVATE).getString(PREF_ROOT_PATH, null));
         engine.setRootPath(selectedRootPath);
+        ui.setPathKey(selectedRootPath.key());
 
         console = new FoldConsoleView(this);
         console.setId(0x4c415353);
@@ -130,7 +115,7 @@ public final class ConsoleActivity extends ComponentActivity
         Shizuku.addBinderDeadListener(binderDeadListener);
         Shizuku.addRequestPermissionResultListener(permissionResultListener);
 
-        keepScreenOn = getPreferences(MODE_PRIVATE).getBoolean("keep_on", true);
+        ui.setKeepScreenOn(getPreferences(MODE_PRIVATE).getBoolean("keep_on", true));
         applyKeepScreenOn();
         refreshAuthorization();
         engine.refreshDeviceInfo();
@@ -177,7 +162,7 @@ public final class ConsoleActivity extends ComponentActivity
     }
 
     private void applyKeepScreenOn() {
-        if (keepScreenOn) {
+        if (ui.isKeepScreenOn()) {
             getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         } else {
             getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -195,7 +180,7 @@ public final class ConsoleActivity extends ComponentActivity
 
     /** 当前路径是否可运行：98260 恒可用；99491 取决于 profile 可用性（fail-closed）。 */
     private boolean isSelectedPathAvailable() {
-        return selectedRootPath != RootPath.WACOM_99491 || cve99491Available;
+        return selectedRootPath != RootPath.WACOM_99491 || ui.isPathAvailable();
     }
 
     private void persistRootPath() {
@@ -206,68 +191,33 @@ public final class ConsoleActivity extends ComponentActivity
 
     private void refreshAuthorization() {
         runOnUiThread(() -> {
-            boolean wasGranted = shizukuGranted;
-            shizukuAlive = Shizuku.pingBinder();
-            shizukuGranted = false;
-            if (shizukuAlive) {
+            boolean wasGranted = ui.isShizukuGranted();
+            boolean alive = Shizuku.pingBinder();
+            boolean granted = false;
+            if (alive) {
                 try {
-                    shizukuGranted = Shizuku.checkSelfPermission() == 0;
+                    granted = Shizuku.checkSelfPermission() == 0;
                 } catch (Throwable ignored) {
-                    shizukuGranted = false;
+                    granted = false;
                 }
             }
-            authorization = !shizukuAlive ? "未运行" : (shizukuGranted ? "已授权" : "需要授权");
-            if (shizukuGranted) {
+            ui.setShizuku(alive, granted);
+            if (granted) {
                 if (!availabilityRequested && engine != null) {
                     availabilityRequested = true;
                     engine.refreshRootPathAvailability();
                 }
             } else {
                 availabilityRequested = false;
-                cve99491Available = false;
-                cve99491Reason = shizukuAlive
+                ui.setPathAvailability(false, alive
                         ? "等待 Shizuku 授权后校验 99491 profile"
-                        : "需要先启动 Shizuku 并授权，才能校验 99491 profile";
+                        : "需要先启动 Shizuku 并授权，才能校验 99491 profile");
             }
-            refreshActionLabel();
             render();
-            if (shizukuGranted && !wasGranted && "—".equals(kernel) && engine != null) {
+            if (granted && !wasGranted && "—".equals(ui.kernelLabel()) && engine != null) {
                 engine.refreshDeviceInfo();
             }
         });
-    }
-
-    private void refreshActionLabel() {
-        WorkflowEngine.State state = engine == null ? WorkflowEngine.State.IDLE : engine.getState();
-        if (state == WorkflowEngine.State.ROOTED) {
-            actionLabel = "接管 KernelSU";
-            return;
-        }
-        if (state == WorkflowEngine.State.KSU_PENDING) {
-            actionLabel = "重试 KernelSU 接管";
-            return;
-        }
-        if (state == WorkflowEngine.State.COMPLETE) {
-            actionLabel = "全部完成";
-            return;
-        }
-        if (state == WorkflowEngine.State.PARKED) {
-            actionLabel = "已 PARKED · 请重启设备";
-            return;
-        }
-        if (!isSelectedPathAvailable()) {
-            actionLabel = "99491 未适配 · 请切换路径";
-            return;
-        }
-        if (!shizukuAlive) {
-            actionLabel = "开启 Shizuku 并授权";
-        } else if (!shizukuGranted) {
-            actionLabel = "授权 Shizuku";
-        } else {
-            actionLabel = selectedRootPath == RootPath.WACOM_99491
-                    ? "一键临时 ROOT · 99491"
-                    : "一键临时 ROOT";
-        }
     }
 
     private void requestLogRender() {
@@ -285,22 +235,13 @@ public final class ConsoleActivity extends ComponentActivity
         if (console == null) {
             return;
         }
-        boolean pathAvailable = isSelectedPathAvailable();
-        FoldUiState state = new FoldUiState(
-                status, privilege, authorization, actionLabel, stepText, elapsed,
-                device, build, kernel, compatibility,
-                session.text(), latest,
-                !running && pathAvailable, true, !running && pathAvailable, running,
-                running && !stepText.isEmpty(),
-                keepScreenOn, 0f, appVersion,
-                selectedRootPath.key(), cve99491Available, cve99491Reason);
-        console.render(state);
+        console.render(ui.toUiState(session.text(), appVersion));
     }
 
     private boolean ensureShizukuOrPrompt() {
         refreshAuthorization();
         if (!Shizuku.pingBinder()) {
-            status = "Shizuku 未运行，已为你打开 Shizuku";
+            ui.setStatus("Shizuku 未运行，已为你打开 Shizuku");
             render();
             Intent launch = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
             if (launch != null) {
@@ -319,9 +260,9 @@ public final class ConsoleActivity extends ComponentActivity
         if (granted != 0) {
             try {
                 Shizuku.requestPermission(REQUEST_SHIZUKU);
-                status = "请在 Shizuku 弹窗中允许本应用";
+                ui.setStatus("请在 Shizuku 弹窗中允许本应用");
             } catch (Throwable error) {
-                status = "无法请求 Shizuku 授权：" + error.getMessage();
+                ui.setStatus("无法请求 Shizuku 授权：" + error.getMessage());
             }
             render();
             return false;
@@ -337,17 +278,16 @@ public final class ConsoleActivity extends ComponentActivity
                     break;
                 }
                 if (!isSelectedPathAvailable()) {
-                    toast(cve99491Reason.isEmpty()
+                    toast(ui.pathNote().isEmpty()
                             ? "99491 未适配：profile 未通过校验"
-                            : "99491 不可用：" + cve99491Reason);
-                    refreshActionLabel();
+                            : "99491 不可用：" + ui.pathNote());
                     render();
                     break;
                 }
                 WorkflowEngine.State state = engine.getState();
                 if (state == WorkflowEngine.State.COMPLETE) {
-                    toast("已接管 KernelSU，无需再执行；需要记录请先导出日志");
-                    status = "已完成 · 如需重做请重启设备后再点";
+                    toast("已接管 KernelSU，无需再执行；需要记录请先导出");
+                    ui.setStatus("已完成 · 如需重做请重启设备后再点");
                     render();
                     break;
                 }
@@ -390,32 +330,32 @@ public final class ConsoleActivity extends ComponentActivity
                 maintenance("reboot 2>/dev/null || svc power reboot 2>/dev/null", "重启指令已提交");
                 break;
             case KEEP_ON:
-                keepScreenOn = !keepScreenOn;
-                getPreferences(MODE_PRIVATE).edit().putBoolean("keep_on", keepScreenOn).apply();
+                ui.toggleKeepScreenOn();
+                getPreferences(MODE_PRIVATE).edit().putBoolean("keep_on", ui.isKeepScreenOn()).apply();
                 applyKeepScreenOn();
                 render();
                 break;
             case PATH_SELECT: {
-                if (running) {
+                if (ui.isRunning()) {
                     toast("正在运行，暂不能切换提权路径");
                     break;
                 }
                 RootPath next = selectedRootPath == RootPath.TIMER_98260
                         ? RootPath.WACOM_99491
                         : RootPath.TIMER_98260;
-                if (next == RootPath.WACOM_99491 && !cve99491Available) {
-                    toast(cve99491Reason.isEmpty()
+                if (next == RootPath.WACOM_99491 && !ui.isPathAvailable()) {
+                    toast(ui.pathNote().isEmpty()
                             ? "99491 未适配：profile 未通过校验"
-                            : "99491 不可用：" + cve99491Reason);
+                            : "99491 不可用：" + ui.pathNote());
                     break;
                 }
                 selectedRootPath = next;
                 engine.setRootPath(next);
                 persistRootPath();
-                status = next == RootPath.WACOM_99491
+                ui.setPathKey(next.key());
+                ui.setStatus(next == RootPath.WACOM_99491
                         ? "已切换到 99491（CVE-2026-99491 · 实验路径 · opt-in）"
-                        : "已切换到 98260（默认路径 · 稳定）";
-                refreshActionLabel();
+                        : "已切换到 98260（默认路径 · 稳定）");
                 render();
                 break;
             }
@@ -426,25 +366,26 @@ public final class ConsoleActivity extends ComponentActivity
 
     private void beginRun() {
         session.begin(SystemClock.elapsedRealtime());
-        latest = "";
-        stepText = "";
-        elapsed = "0 s";
+        ui.setLatest("");
+        ui.setStep("");
+        ui.setElapsed("0 s");
         updateSessionTimer(true);
-        refreshActionLabel();
         render();
     }
 
     private void updateSessionTimer(boolean active) {
-        if (active == running) return;
+        if (active == ui.isRunning()) {
+            return;
+        }
         handler.removeCallbacks(ticker);
         if (active) {
             handler.postDelayed(ticker, 1000L);
-        } else if (running) {
+        } else {
             long now = SystemClock.elapsedRealtime();
             session.finish(now);
-            elapsed = (session.elapsedMs(now) / 1000) + " s";
+            ui.setElapsed((session.elapsedMs(now) / 1000) + " s");
         }
-        running = active;
+        ui.setRunning(active);
     }
 
     private void maintenance(String command, String done) {
@@ -475,7 +416,7 @@ public final class ConsoleActivity extends ComponentActivity
     @Override
     public void onStatus(String text) {
         runOnUiThread(() -> {
-            status = text;
+            ui.setStatus(text);
             render();
         });
     }
@@ -483,7 +424,9 @@ public final class ConsoleActivity extends ComponentActivity
     @Override
     public void onLog(String line) {
         runOnUiThread(() -> {
-            if (console == null) return;
+            if (console == null) {
+                return;
+            }
             session.append(line);
             requestLogRender();
         });
@@ -492,8 +435,10 @@ public final class ConsoleActivity extends ComponentActivity
     @Override
     public void onTail(String text) {
         runOnUiThread(() -> {
-            if (console == null) return;
-            latest = text == null ? "" : text;
+            if (console == null) {
+                return;
+            }
+            ui.setLatest(text);
             requestLogRender();
         });
     }
@@ -501,7 +446,7 @@ public final class ConsoleActivity extends ComponentActivity
     @Override
     public void onStep(int index, String label) {
         runOnUiThread(() -> {
-            stepText = label == null ? "" : label;
+            ui.setStep(label);
             render();
         });
     }
@@ -512,12 +457,9 @@ public final class ConsoleActivity extends ComponentActivity
             if (snapshot == null) {
                 return;
             }
-            device = snapshot.device;
-            build = snapshot.build;
-            kernel = snapshot.kernel;
-            compatibility = snapshot.isKernelSupported() ? "已适配" : "未适配";
+            ui.setDevice(snapshot.device, snapshot.build, snapshot.kernel, snapshot.isKernelSupported());
             // 99491 profile 的 release 匹配依赖设备内核版本，拿到内核后重新校验一次（fail-closed）。
-            if (shizukuGranted && engine != null) {
+            if (ui.isShizukuGranted() && engine != null) {
                 engine.refreshRootPathAvailability();
             }
             render();
@@ -527,9 +469,7 @@ public final class ConsoleActivity extends ComponentActivity
     @Override
     public void onRootPathAvailability(boolean available, String reason) {
         runOnUiThread(() -> {
-            cve99491Available = available;
-            cve99491Reason = reason == null ? "" : reason;
-            refreshActionLabel();
+            ui.setPathAvailability(available, reason);
             render();
         });
     }
@@ -537,29 +477,14 @@ public final class ConsoleActivity extends ComponentActivity
     @Override
     public void onState(WorkflowEngine.State state, String message) {
         runOnUiThread(() -> {
-            if (console == null) return;
+            if (console == null) {
+                return;
+            }
             if (message != null) {
-                status = message;
+                ui.setStatus(message);
             }
             updateSessionTimer(state == WorkflowEngine.State.RUNNING);
-            switch (state) {
-                case ROOTED:
-                case KSU_PENDING:
-                    privilege = "临时 ROOT";
-                    break;
-                case COMPLETE:
-                    privilege = "KernelSU 已接管";
-                    break;
-                case FAILED:
-                    privilege = "失败";
-                    break;
-                case PARKED:
-                    privilege = "已 PARKED（本 boot 不再写内核）";
-                    break;
-                default:
-                    break;
-            }
-            refreshActionLabel();
+            ui.setRootStateKey(state.name());
             render();
         });
     }
