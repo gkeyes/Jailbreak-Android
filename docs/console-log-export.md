@@ -31,8 +31,8 @@ device / build / kernel
   重试会话不写 `active_path`：引擎的 activePath 不随重试重置，写进去会把上一轮的路径说成这一次的。
 - `chain_elapsed_ms` 只在 `kind=run` 时出现，是引擎整条链的耗时；重试只跑了接管段，不谎报整链耗时。
 - `stage` 在 `run` / `retry_ksu` 会话出现，是最后推进到的步骤（链在第一个步骤前就失败时可能没有）。
-- `profile_sha256` 只在 99491 相关会话出现：`root_path` 或 `active_path` 是 99491 即算相关
-  （含 99491 自动回退到 98260 的情况），纯 98260 会话不带它。
+- `profile_sha256` 只在 99491 相关的 **`run` / `retry_ksu`** 会话出现：`root_path` 是 99491 即算相关，
+  `run` 再并上 `active_path`（含 99491 自动回退到 98260 的情况）。纯 98260 会话、诊断、维护都不带。
 - `elapsed_ms` 是界面计时：`run` 在拿到临时 ROOT 就停表，`diagnose` 是诊断耗时，`maintenance` 固定 0。
   它和 `chain_elapsed_ms` 语义不同，不要混用。
 - `device / build / kernel` 在导出时取（会话开始时设备信息可能还没读回来），能定位机型与系统版本，

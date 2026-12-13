@@ -21,8 +21,12 @@
 
 - **导出摘要**（`FoldEvent.EXPORT`）：不含日志原文，只带版本、会话号、耗时、行数、是否截断，
   以及 kind/root_path/active_path/chain_elapsed_ms/stage/profile_sha256/device/build/kernel。
-  其中 `kind` 区分 run / retry_ksu / diagnose / maintenance；`root_path` 在会话开始时快照，
-  `active_path` 与 `chain_elapsed_ms` 只在 `kind=run` 出现，诊断/维护会话不带链上字段。
+  其中 `kind` 区分 run / retry_ksu / diagnose / maintenance；`root_path` 记会话归属的路径
+  （`retry_ksu` 记被重试的那条链），`active_path` 与 `chain_elapsed_ms` 只在 `kind=run` 出现，
+  `device/build/kernel` 与链结果在导出时取，诊断/维护会话不带链上字段。字段语义见 `docs/console-log-export.md`。
+
+  本地验证：`tools/check_console_java.sh`（编译 core 全量 + 宿主 + 日志模块，能拦住符号错误，
+  不需要跑完整 Gradle 构建）。
 - **另存脱敏日志…**（`FoldEvent.EXPORT_DETAIL`）：走本模块的确认框，提示可能含设备信息后
   才写入 `Download/lhasa26/`，正文经 `LogRedactor` 过滤。
 - 本次会话没有日志时：摘要按钮禁用、明细入口隐藏（`FoldPages.kt` 里 `lineCount > 0` 判断）。

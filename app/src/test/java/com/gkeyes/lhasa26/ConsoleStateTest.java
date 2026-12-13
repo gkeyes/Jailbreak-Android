@@ -152,9 +152,17 @@ public class ConsoleStateTest {
         retry.begin(0, ConsoleState.PATH_WACOM_99491, ConsoleSession.KIND_RETRY);
         assertEquals(true, retry.profileRelevant(ConsoleState.PATH_TIMER_98260));
 
+        ConsoleSession retryTimer = new ConsoleSession();
+        retryTimer.begin(0, ConsoleState.PATH_TIMER_98260, ConsoleSession.KIND_RETRY);
+        assertEquals(false, retryTimer.profileRelevant(ConsoleState.PATH_TIMER_98260));
+
         ConsoleSession diag = new ConsoleSession();
         diag.begin(0, ConsoleState.PATH_WACOM_99491, ConsoleSession.KIND_DIAGNOSE);
         assertEquals(false, diag.profileRelevant(ConsoleState.PATH_WACOM_99491));
+
+        ConsoleSession maintenance = new ConsoleSession();
+        maintenance.begin(0, ConsoleState.PATH_WACOM_99491, ConsoleSession.KIND_MAINTENANCE);
+        assertEquals(false, maintenance.profileRelevant(ConsoleState.PATH_WACOM_99491));
     }
 
     /** 摘要只允许单行标量：换行注入会被压平，超长值会被截断。 */
