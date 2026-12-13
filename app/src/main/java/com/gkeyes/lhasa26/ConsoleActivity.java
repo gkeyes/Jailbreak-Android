@@ -294,10 +294,11 @@ public final class ConsoleActivity extends ComponentActivity
                 if (state == WorkflowEngine.State.ROOTED || state == WorkflowEngine.State.KSU_PENDING) {
                     // 正常流程里引擎已经自动接管；这里只处理接管失败后的手动重试。
                     if (engine.retryKernelSu()) {
-                        beginRun(true);
+                        // 重试跑的是上一轮那条链的接管段，root 要记成那条链。
+                        beginRun(ConsoleSession.KIND_RETRY, activePathKey());
                     }
                 } else if (engine.startRoot()) {
-                    beginRun(true);
+                    beginRun(ConsoleSession.KIND_RUN, selectedRootPath.key());
                 }
                 break;
             }
@@ -307,7 +308,7 @@ public final class ConsoleActivity extends ComponentActivity
             case DIAGNOSE:
                 if (ensureShizukuOrPrompt() && engine.diagnose()) {
                     // 诊断只读环境，不跑提权链，不记链上归因。
-                    beginRun(false);
+                    beginRun(ConsoleSession.KIND_DIAGNOSE, selectedRootPath.key());
                 }
                 break;
             case EXPORT:
@@ -317,7 +318,8 @@ public final class ConsoleActivity extends ComponentActivity
                     break;
                 }
                 LogExporter.save(this, session.snapshot(appVersion, SystemClock.elapsedRealtime(),
-                        event == FoldEvent.EXPORT_DETAIL, chainResults()));
+                        event == FoldEvent.EXPORT_DETAIL, chainResults(),
+                        ui.deviceLabel(), ui.buildLabel(), ui.kernelLabel()));
                 break;
             case CLEAN:
                 maintenance("cd /data/local/tmp 2>/dev/null; for f in " + CLEAN_TARGETS
@@ -365,9 +367,8 @@ public final class ConsoleActivity extends ComponentActivity
         }
     }
 
-    private void beginRun(boolean chainSession) {
-        session.begin(SystemClock.elapsedRealtime(), selectedRootPath.key(), chainSession,
-                ui.deviceLabel(), ui.buildLabel(), ui.kernelLabel());
+    private void beginRun(int kind, String rootPathKey) {
+        session.begin(SystemClock.elapsedRealtime(), rootPathKey, kind);
         ui.setLatest("");
         ui.setStep("");
         ui.setElapsed("0 s");
@@ -401,22 +402,37 @@ public final class ConsoleActivity extends ComponentActivity
         // 维护操作也会往日志里写，单独算一次会话，别混进上一轮运行的记录。
         // 它不跑提权链、也没有可计时的时长，所以开完会话立刻收尾。
         long now = SystemClock.elapsedRealtime();
-        session.begin(now, "", false, ui.deviceLabel(), ui.buildLabel(), ui.kernelLabel());
+        session.begin(now, selectedRootPath.key(), ConsoleSession.KIND_MAINTENANCE);
         session.finish(now);
         ui.setElapsed("0 s");
         toast(done);
     }
 
-    /** 只有真正跑过提权链的会话才带 active_path/stage/profile 这类链上结果。 */
+    /**
+     * 只有真正跑过提权链的会话才带链上结果。
+     *
+     * <p>重试会话不写 active_path：引擎的 activePath 不随重试重置，写进去会把上一轮的路径
+     * 说成这一次的。profile 哈希只在 99491 会话出现，98260 链不需要它。
+     */
     private LogReport.ChainResult chainResults() {
         if (engine == null || !session.chainSession()) {
             return LogReport.ChainResult.NONE;
         }
+        boolean retry = session.kind() == ConsoleSession.KIND_RETRY;
+        String activePath = activePathKey();
+        boolean profileRelevant = ConsoleSession.PATH_WACOM_99491.equals(activePath)
+                || ConsoleSession.PATH_WACOM_99491.equals(selectedRootPath.key());
         return new LogReport.ChainResult(
-                engine.getActivePath() == null ? null : engine.getActivePath().key(),
-                engine.getChainElapsedMs(),
+                retry ? null : activePath,
+                retry ? -1L : engine.getChainElapsedMs(),
                 engine.getLastStepLabel(),
-                engine.getProfileSha256());
+                profileRelevant ? engine.getProfileSha256() : null);
+    }
+
+    private String activePathKey() {
+        return engine == null || engine.getActivePath() == null
+                ? selectedRootPath.key()
+                : engine.getActivePath().key();
     }
 
     private String versionName() {

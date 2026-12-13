@@ -51,51 +51,98 @@ public class ConsoleStateTest {
     @Test
     public void attributionIsSnapshottedAtSessionStart() {
         ConsoleSession session = new ConsoleSession();
-        session.begin(1000, ConsoleState.PATH_WACOM_99491, true, "lhasa", "OS4.0.32.0.XPNCNXM",
-                "6.18.21-android17");
+        session.begin(1000, ConsoleState.PATH_WACOM_99491, ConsoleSession.KIND_RUN);
         session.append("跑完 99491\n");
         LogReport.ChainResult chain = new LogReport.ChainResult(
                 ConsoleState.PATH_WACOM_99491, 41_000L, "验证", "sha-abc");
         session.finish(1200);
-        LogReport report = session.snapshot("0.4.1-dev", 1200, true, chain);
+        LogReport report = session.snapshot("0.4.1-dev", 1200, true, chain,
+                "lhasa", "OS4.0.32.0.XPNCNXM", "6.18.21-android17");
 
         // 会话结束、用户切回 98260，旧快照仍然记录 99491。
-        session.begin(5000, ConsoleState.PATH_TIMER_98260, true, "lhasa", "OS4.0.32.0.XPNCNXM",
-                "6.18.21-android17");
+        session.begin(5000, ConsoleState.PATH_TIMER_98260, ConsoleSession.KIND_RUN);
         session.append("新一轮\n");
 
         String formatted = report.format();
+        assertEquals(true, formatted.contains("kind=run"));
         assertEquals(true, formatted.contains("root_path=WACOM_99491"));
         assertEquals(true, formatted.contains("active_path=WACOM_99491"));
         assertEquals(true, formatted.contains("chain_elapsed_ms=41000"));
         assertEquals(true, formatted.contains("stage=验证"));
+        assertEquals(true, formatted.contains("device=lhasa"));
         assertEquals(true, formatted.contains("elapsed_ms=200"));
         assertEquals(false, formatted.contains("新一轮"));
+    }
+
+    /** 重试会话只跑了接管段：不带 active_path，也不谎报整链耗时。 */
+    @Test
+    public void retrySessionOmitsActivePathAndChainElapsed() {
+        ConsoleSession session = new ConsoleSession();
+        session.begin(1000, ConsoleState.PATH_TIMER_98260, ConsoleSession.KIND_RETRY);
+        session.append("重试接管\n");
+        session.finish(1500);
+        LogReport.ChainResult chain = new LogReport.ChainResult(
+                ConsoleState.PATH_WACOM_99491, 41_000L, "接管 KernelSU", null);
+        String formatted = session.snapshot("1.0", 1500, false, chain, "lhasa", "OS", "6.18").format();
+        assertEquals(true, formatted.contains("kind=retry_ksu"));
+        assertEquals(true, formatted.contains("root_path=TIMER_98260"));
+        assertEquals(false, formatted.contains("active_path"));
+        assertEquals(false, formatted.contains("chain_elapsed_ms"));
+        assertEquals(true, formatted.contains("stage=接管 KernelSU"));
+    }
+
+    /** 维护会话：无链字段、root 仍保留、耗时固定 0。 */
+    @Test
+    public void maintenanceSessionHasNoChainFieldsAndZeroElapsed() {
+        ConsoleSession session = new ConsoleSession();
+        long now = 1000;
+        session.begin(now, ConsoleState.PATH_TIMER_98260, ConsoleSession.KIND_MAINTENANCE);
+        session.append("维护：已提交清理请求\n");
+        session.finish(now);
+        String formatted = session.snapshot("1.0", now + 3_600_000L, false).format();
+        assertEquals(true, formatted.contains("kind=maintenance"));
+        assertEquals(true, formatted.contains("root_path=TIMER_98260"));
+        assertEquals(true, formatted.contains("elapsed_ms=0"));
+        assertEquals(false, formatted.contains("stage="));
+        assertEquals(false, formatted.contains("profile_sha256"));
+    }
+
+    /** Unicode 行分隔符也算换行，必须在摘要里压平。 */
+    @Test
+    public void unicodeLineSeparatorsAreFlattened() {
+        LogReport.Attribution attribution = new LogReport.Attribution(
+                ConsoleSession.KIND_RUN, "TIMER_98260\u2028fake=1", null, -1L,
+                "a\u2029b", null, null, null, null);
+        String formatted = new LogReport("1.0", 1, 10, 1, false, null, attribution).format();
+        assertEquals(false, formatted.contains("\u2028"));
+        assertEquals(false, formatted.contains("\u2029"));
+        assertEquals(true, formatted.contains("stage=a b"));
     }
 
     /** 诊断/维护会话不跑链，摘要里不能出现上一轮的 active_path/stage/profile。 */
     @Test
     public void nonChainSessionsCarryNoChainAttribution() {
         ConsoleSession session = new ConsoleSession();
-        session.begin(1000, ConsoleState.PATH_TIMER_98260, false, "lhasa", "", "");
-        session.append("维护：已提交清理请求\n");
-        session.finish(1000);
+        session.begin(1000, ConsoleState.PATH_TIMER_98260, ConsoleSession.KIND_DIAGNOSE);
+        session.append("诊断完成\n");
+        session.finish(1500);
         LogReport.ChainResult stale = new LogReport.ChainResult(
                 ConsoleState.PATH_WACOM_99491, 41_000L, "验证", "sha-abc");
-        String formatted = session.snapshot("1.0", 1000, false, stale).format();
+        String formatted = session.snapshot("1.0", 1500, false, stale).format();
+        assertEquals(true, formatted.contains("elapsed_ms=500"));
         assertEquals(true, formatted.contains("root_path=TIMER_98260"));
         assertEquals(false, formatted.contains("active_path"));
         assertEquals(false, formatted.contains("stage="));
         assertEquals(false, formatted.contains("profile_sha256"));
         assertEquals(false, formatted.contains("chain_elapsed_ms"));
-        assertEquals(true, formatted.contains("elapsed_ms=0"));
     }
 
     /** 摘要只允许单行标量：换行注入会被压平，超长值会被截断。 */
     @Test
     public void attributionCannotInjectExtraLines() {
         LogReport.Attribution attribution = new LogReport.Attribution(
-                "TIMER_98260\nfake_field=1", null, -1L, "x".repeat(300), "", null, null, null);
+                ConsoleSession.KIND_RUN, "TIMER_98260\nfake_field=1", null, -1L,
+                "x".repeat(300), "", null, null, null);
         LogReport report = new LogReport("1.0", 1, 10, 1, false, null, attribution);
         String formatted = report.format();
         assertEquals(false, formatted.contains("\nfake_field="));

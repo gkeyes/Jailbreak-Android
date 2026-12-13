@@ -2,6 +2,12 @@ package com.gkeyes.lhasa26;
 
 /** Main-thread display state. Raw text stays in memory, with no persisted history. */
 final class ConsoleSession {
+    static final int KIND_NONE = 0;
+    static final int KIND_RUN = 1;
+    static final int KIND_RETRY = 2;
+    static final int KIND_DIAGNOSE = 3;
+    static final int KIND_MAINTENANCE = 4;
+
     private static final int MAX_CHARS = 60_000;
     private static final int RETAIN_CHARS = 40_000;
     private final StringBuilder buffer = new StringBuilder();
@@ -10,25 +16,21 @@ final class ConsoleSession {
     private long startedAt = -1;
     private long durationMs;
     private int number;
+    private int kind = KIND_NONE;
 
     /**
-     * 会话开始时的上下文快照。
+     * 会话开始时的路径快照。
      *
-     * <p>必须在这里定下来：路径、设备信息在导出时可能已经变了，
-     * 拿「导出那一刻」的值当归因会给出假信号（例如把「跑完切回 98260」读成自动回退）。
+     * <p>只快照「当时选了哪条路径」：设备信息在导出时取（冷启动时可能还没回来），
+     * 链上结果由引擎在会话结束时提供。混用导出时的当前值会把旧会话说成新路径。
      */
     private String rootPathKey = "";
-    private boolean chainSession;
-    private String device;
-    private String build;
-    private String kernel;
 
     void begin(long nowMs) {
-        begin(nowMs, "", false, null, null, null);
+        begin(nowMs, "", KIND_NONE);
     }
 
-    void begin(long nowMs, String rootPathKey, boolean chainSession,
-               String device, String build, String kernel) {
+    void begin(long nowMs, String rootPathKey, int kind) {
         number++;
         startedAt = nowMs;
         durationMs = 0;
@@ -36,15 +38,21 @@ final class ConsoleSession {
         cached = "";
         truncated = false;
         this.rootPathKey = rootPathKey == null ? "" : rootPathKey;
-        this.chainSession = chainSession;
-        this.device = device;
-        this.build = build;
-        this.kernel = kernel;
+        this.kind = kind;
     }
 
-    /** 本次会话是否跑过提权链；诊断、维护、清理都不算。 */
+    int kind() {
+        return kind;
+    }
+
+    /** 只有完整提权链与 KernelSU 重试会带链上结果。 */
     boolean chainSession() {
-        return chainSession;
+        return kind == KIND_RUN || kind == KIND_RETRY;
+    }
+
+    /** 整链耗时只对完整提权链有意义；重试只跑了接管那一段。 */
+    boolean reportsChainElapsed() {
+        return kind == KIND_RUN;
     }
 
     void finish(long nowMs) {
@@ -82,10 +90,20 @@ final class ConsoleSession {
     }
 
     LogReport snapshot(String version, long nowMs, boolean details) {
-        return snapshot(version, nowMs, details, LogReport.ChainResult.NONE);
+        return snapshot(version, nowMs, details, LogReport.ChainResult.NONE,
+                null, null, null);
     }
 
     LogReport snapshot(String version, long nowMs, boolean details, LogReport.ChainResult chain) {
+        return snapshot(version, nowMs, details, chain, null, null, null);
+    }
+
+    /**
+     * @param chain   引擎在会话结束时给出的链上结果；本会话不跑链时会被忽略
+     * @param device  设备信息在导出时取：冷启动时会话开始那一刻可能还是占位符
+     */
+    LogReport snapshot(String version, long nowMs, boolean details, LogReport.ChainResult chain,
+                       String device, String build, String kernel) {
         int lines = 0;
         for (int i = 0; i < buffer.length(); i++) {
             if (buffer.charAt(i) == '\n') lines++;
@@ -93,10 +111,14 @@ final class ConsoleSession {
         if (buffer.length() > 0 && buffer.charAt(buffer.length() - 1) != '\n') lines++;
         // text() 在截断时会多显示一行提示，摘要的行数要跟界面对得上。
         if (truncated) lines++;
-        LogReport.ChainResult result = chainSession && chain != null ? chain : LogReport.ChainResult.NONE;
+        LogReport.ChainResult result = chainSession() && chain != null
+                ? chain : LogReport.ChainResult.NONE;
+        // 只有完整提权链会话才谈得上「实际执行的路径」：重试与会话开始时是同一个选择。
+        String activePath = kind == KIND_RUN ? result.activePath : null;
         LogReport.Attribution attribution = new LogReport.Attribution(
-                rootPathKey, result.activePath, result.chainElapsedMs, result.stage,
-                result.profileSha, device, build, kernel);
+                kind, rootPathKey, activePath,
+                reportsChainElapsed() ? result.chainElapsedMs : -1L,
+                result.stage, result.profileSha, device, build, kernel);
         return new LogReport(version, number, elapsedMs(nowMs), lines, truncated,
                 details ? buffer.toString() : null, attribution);
     }

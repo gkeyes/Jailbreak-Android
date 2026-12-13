@@ -22,15 +22,19 @@ root_path / active_path / chain_elapsed_ms / stage / profile_sha256
 device / build / kernel
 ```
 
-- **归因在会话开始时定下**，不是导出那一刻。跑完 99491 再切回 98260 才导出，摘要里
-  `root_path` 仍是 `WACOM_99491`——它描述的是那次会话，不是当前选择。
-- `root_path` 是会话开始时选中的路径，`active_path` 是该会话实际执行的路径。
-  两者不同**才**说明发生过自动回退。
-- `active_path`、`chain_elapsed_ms`、`stage`、`profile_sha256` 只在真正跑过提权链的会话出现；
-  接口诊断和维护操作（清理/软重启/重启）不跑链，这几项留空。
-- `chain_elapsed_ms` 是引擎整条链的耗时；`elapsed_ms` 是界面计时（98260 在拿到临时 ROOT 就停表），
-  两者语义不同，不要混用。诊断/维护会话的 `elapsed_ms` 是 0。
-- `device / build / kernel` 能定位机型与系统版本，但不算个人身份信息。分享前不想暴露就删掉这三行。
+- `kind` 说明这次会话是什么：`run`（完整提权链）、`retry_ksu`（只重试 KernelSU 接管）、
+  `diagnose`（接口诊断）、`maintenance`（清理/软重启/重启）。**先看它再看别的字段**。
+- `root_path` 是**会话开始时**选中的路径，不是导出那一刻的当前选择。跑完 99491 再切回 98260 才导出，
+  摘要里仍是 `WACOM_99491`——它描述的是那次会话。
+- `active_path` 是该会话实际执行的路径，**只在 `kind=run` 时出现**；两者不同才说明发生过自动回退。
+  重试会话不写 `active_path`：引擎的 activePath 不随重试重置，写进去会把上一轮的路径说成这一次的。
+- `chain_elapsed_ms` 只在 `kind=run` 时出现，是引擎整条链的耗时；重试只跑了接管段，不谎报整链耗时。
+- `stage` 在 `run` / `retry_ksu` 会话出现，是最后推进到的步骤；`profile_sha256` 只在 99491 相关会话出现，
+  98260 链不需要它。
+- `elapsed_ms` 是界面计时：`run` 在拿到临时 ROOT 就停表，`diagnose` 是诊断耗时，`maintenance` 固定 0。
+  它和 `chain_elapsed_ms` 语义不同，不要混用。
+- `device / build / kernel` 在导出时取（会话开始时设备信息可能还没读回来），能定位机型与系统版本，
+  但不算个人身份信息。分享前不想暴露就删掉这三行。
 
 ## 为什么摘要不带原文
 
@@ -52,7 +56,9 @@ device / build / kernel
 - 内核版本号里的提交片段（如 `g805aa6adea19`）
 - `0x` 短常量：KASLR 位移 `0x1f000000`、`0x1e7400000` 这类标定值
 - **所有不带 `0x` 的十六进制**：`/proc/self/status` 的能力位（`CapEff:\t000001ffffffffff`）、
-  sha256 片段、对齐 dump。这些值与哈希段无法区分，打码等于删掉排障必需信息
+  sha256 片段、对齐 dump。这些值与哈希段无法区分，打码等于删掉排障必需信息。
+  前提是「日志里的指针都带 `0x`」——应用自身代码满足，但 `reach_probe` / `slide_probe` /
+  `ksu_try.log` 这类外部二进制的原始输出会原样进日志，其格式不在本仓库可审范围内。
 - 时间戳
 
 把这些打码会让日志失去排障价值。所以地址规则的门槛定在「像指针才打码」，

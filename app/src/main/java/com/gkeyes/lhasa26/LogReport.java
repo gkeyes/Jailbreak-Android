@@ -29,8 +29,7 @@ final class LogReport {
 
     /** 归因信息；全部为空时摘要只输出基础统计。 */
     static final class Attribution {
-        static final Attribution NONE = new Attribution(null, null, -1L, null, null, null, null, null);
-
+        final int kind;
         final String rootPath;
         final String activePath;
         final long chainElapsedMs;
@@ -40,8 +39,9 @@ final class LogReport {
         final String build;
         final String kernel;
 
-        Attribution(String rootPath, String activePath, long chainElapsedMs, String stage,
+        Attribution(int kind, String rootPath, String activePath, long chainElapsedMs, String stage,
                     String profileSha, String device, String build, String kernel) {
+            this.kind = kind;
             this.rootPath = rootPath;
             this.activePath = activePath;
             this.chainElapsedMs = chainElapsedMs;
@@ -67,6 +67,10 @@ final class LogReport {
                 .append("\nretained_lines=").append(lines)
                 .append("\ntruncated=").append(truncated).append('\n');
         if (attribution != null) {
+            String kind = kindName(attribution.kind);
+            if (!kind.isEmpty()) {
+                text.append("kind=").append(kind).append('\n');
+            }
             append(text, "root_path", attribution.rootPath);
             append(text, "active_path", attribution.activePath);
             if (attribution.chainElapsedMs > 0L) {
@@ -80,6 +84,22 @@ final class LogReport {
         }
         summary = text.toString();
         this.detail = detail;
+    }
+
+    /** 会话类型必须写进摘要：重试会话的 root/active 语义与完整链不同，不能让人靠猜。 */
+    private static String kindName(int kind) {
+        switch (kind) {
+            case ConsoleSession.KIND_RUN:
+                return "run";
+            case ConsoleSession.KIND_RETRY:
+                return "retry_ksu";
+            case ConsoleSession.KIND_DIAGNOSE:
+                return "diagnose";
+            case ConsoleSession.KIND_MAINTENANCE:
+                return "maintenance";
+            default:
+                return "";
+        }
     }
 
     /**
