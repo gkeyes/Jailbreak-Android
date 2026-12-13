@@ -10,6 +10,23 @@ import com.gkeyes.lhasa26.core.LogRedactor;
  */
 final class LogReport {
 
+    /** 提权链的归因结果；只有真正跑过链的会话才带。 */
+    static final class ChainResult {
+        static final ChainResult NONE = new ChainResult(null, -1L, null, null);
+
+        final String activePath;
+        final long chainElapsedMs;
+        final String stage;
+        final String profileSha;
+
+        ChainResult(String activePath, long chainElapsedMs, String stage, String profileSha) {
+            this.activePath = activePath;
+            this.chainElapsedMs = chainElapsedMs;
+            this.stage = stage;
+            this.profileSha = profileSha;
+        }
+    }
+
     /** 归因信息；全部为空时摘要只输出基础统计。 */
     static final class Attribution {
         static final Attribution NONE = new Attribution(null, null, -1L, null, null, null, null, null);
@@ -38,10 +55,6 @@ final class LogReport {
 
     private final String summary;
     private final String detail;
-
-    LogReport(String version, int session, long durationMs, int lines, boolean truncated, String detail) {
-        this(version, session, durationMs, lines, truncated, detail, Attribution.NONE);
-    }
 
     LogReport(String version, int session, long durationMs, int lines, boolean truncated,
               String detail, Attribution attribution) {
@@ -76,7 +89,8 @@ final class LogReport {
         if (value == null) {
             return;
         }
-        String flat = value.replace('\r', ' ').replace('\n', ' ').trim();
+        String flat = value.replace('\r', ' ').replace('\n', ' ')
+                .replace('\u2028', ' ').replace('\u2029', ' ').trim();
         if (flat.isEmpty() || "—".equals(flat)) {
             return;
         }

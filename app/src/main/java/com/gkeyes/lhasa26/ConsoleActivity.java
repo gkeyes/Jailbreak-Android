@@ -294,10 +294,10 @@ public final class ConsoleActivity extends ComponentActivity
                 if (state == WorkflowEngine.State.ROOTED || state == WorkflowEngine.State.KSU_PENDING) {
                     // 正常流程里引擎已经自动接管；这里只处理接管失败后的手动重试。
                     if (engine.retryKernelSu()) {
-                        beginRun();
+                        beginRun(true);
                     }
                 } else if (engine.startRoot()) {
-                    beginRun();
+                    beginRun(true);
                 }
                 break;
             }
@@ -306,7 +306,8 @@ public final class ConsoleActivity extends ComponentActivity
                 break;
             case DIAGNOSE:
                 if (ensureShizukuOrPrompt() && engine.diagnose()) {
-                    beginRun();
+                    // 诊断只读环境，不跑提权链，不记链上归因。
+                    beginRun(false);
                 }
                 break;
             case EXPORT:
@@ -316,7 +317,7 @@ public final class ConsoleActivity extends ComponentActivity
                     break;
                 }
                 LogExporter.save(this, session.snapshot(appVersion, SystemClock.elapsedRealtime(),
-                        event == FoldEvent.EXPORT_DETAIL, attribution()));
+                        event == FoldEvent.EXPORT_DETAIL, chainResults()));
                 break;
             case CLEAN:
                 maintenance("cd /data/local/tmp 2>/dev/null; for f in " + CLEAN_TARGETS
@@ -364,8 +365,9 @@ public final class ConsoleActivity extends ComponentActivity
         }
     }
 
-    private void beginRun() {
-        session.begin(SystemClock.elapsedRealtime());
+    private void beginRun(boolean chainSession) {
+        session.begin(SystemClock.elapsedRealtime(), selectedRootPath.key(), chainSession,
+                ui.deviceLabel(), ui.buildLabel(), ui.kernelLabel());
         ui.setLatest("");
         ui.setStep("");
         ui.setElapsed("0 s");
@@ -397,25 +399,24 @@ public final class ConsoleActivity extends ComponentActivity
             return;
         }
         // 维护操作也会往日志里写，单独算一次会话，别混进上一轮运行的记录。
-        session.begin(SystemClock.elapsedRealtime());
+        // 它不跑提权链、也没有可计时的时长，所以开完会话立刻收尾。
+        long now = SystemClock.elapsedRealtime();
+        session.begin(now, "", false, ui.deviceLabel(), ui.buildLabel(), ui.kernelLabel());
+        session.finish(now);
         ui.setElapsed("0 s");
         toast(done);
     }
 
-    /** 摘要里保留归因字段：跑的是哪条路径、停在哪一步、profile 是哪个。 */
-    private LogReport.Attribution attribution() {
-        if (engine == null) {
-            return LogReport.Attribution.NONE;
+    /** 只有真正跑过提权链的会话才带 active_path/stage/profile 这类链上结果。 */
+    private LogReport.ChainResult chainResults() {
+        if (engine == null || !session.chainSession()) {
+            return LogReport.ChainResult.NONE;
         }
-        return new LogReport.Attribution(
-                selectedRootPath.key(),
+        return new LogReport.ChainResult(
                 engine.getActivePath() == null ? null : engine.getActivePath().key(),
                 engine.getChainElapsedMs(),
                 engine.getLastStepLabel(),
-                engine.getProfileSha256(),
-                ui.deviceLabel(),
-                ui.buildLabel(),
-                ui.kernelLabel());
+                engine.getProfileSha256());
     }
 
     private String versionName() {

@@ -23,22 +23,24 @@ public final class LogRedactor {
     // 请求头整行取值（值里可能带空格，取到行尾才安全）。
     private static final Pattern HEADER = Pattern.compile(
             "(?i)\\b(authorization|cookie|set-cookie)\\b[\"']?[ \\t]*[=:][^\\r\\n]*");
-    // 身份字段只替换值本身，不吞到行尾：`（boot_id=uuid）` 的收尾括号要留住。
+    // 身份字段只替换值本身，不吞到行尾：括号、句号等标点要留住。
     private static final Pattern PRIVATE_FIELD = Pattern.compile(
             "(?i)\\b(device|fingerprint|boot_id|profile_sha256)"
                     + "\\b[\"']?[ \\t]*[=:][ \\t]*(?:\"[^\"\\r\\n]*\"|'[^'\\r\\n]*'"
-                    + "|[^\\s,;)\\]}\uFF09\u3011\u300B\u300D]+)");
+                    + "|[^\\s,;)\\]}\uFF09\u3011\u300B\u300D\u3002\u3001\uFF0C\uFF1B\uFF1A\uFF01\uFF1F]+)");
     private static final Pattern SENSITIVE_KV = Pattern.compile(
             "(?i)\\b(serial|serialno|imei|imsi|android_id|(?:access_|refresh_)?token|password|passwd|secret|api[_-]?key)"
                     + "\\b[\"']?[ \\t]*[=:][ \\t]*(?:[\"'][^\\r\\n]*|\\S+)");
     /**
-     * 只打码「够长才像指针」的地址（0x + ≥12 位十六进制，或单独 ≥16 位十六进制）。
+     * 只打码「0x 前缀且够长才像指针」的地址：0x + ≥12 位十六进制。
      *
-     * <p>阈值必须高于 KASLR 位移量级：`slide = 0x1f000000`、`0x400000` 这类是排障必需的
-     * 标定值，打掉等于让明细导出失去意义。内核指针 `0xffffffc0...`（16 位）照旧打码。
+     * <p>不带 0x 的十六进制一律不动。这类值的真实来源是 `/proc/self/status` 里的能力位
+     * （`CapEff:\t000001ffffffffff`，16 位零填充）、sha256 片段和标定位移，
+     * 打码等于把排障必需信息删掉，而且无法与哈希段区分。
+     * 本应用打印内核/用户指针时都带 `0x`（见 WorkflowEngine 的 slide/site 输出）。
      */
     private static final Pattern ADDRESS = Pattern.compile(
-            "(?i)(?<![a-z0-9])(?:0x[0-9a-f]{12,}|[0-9a-f]{16,})(?![a-z0-9])");
+            "(?i)(?<![a-z0-9])0x[0-9a-f]{12,}(?![a-z0-9])");
     private static final Pattern IPV6 = Pattern.compile(
             "(?i)(?<![a-z0-9:])(?=[a-f0-9:]*::|(?:[a-f0-9]{1,4}:){3})"
                     + "[a-f0-9:]+(?:\\.[0-9]{1,3}){0,3}(?:%[a-z0-9_.-]+)?");

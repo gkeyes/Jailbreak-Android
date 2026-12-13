@@ -11,13 +11,40 @@ final class ConsoleSession {
     private long durationMs;
     private int number;
 
+    /**
+     * 会话开始时的上下文快照。
+     *
+     * <p>必须在这里定下来：路径、设备信息在导出时可能已经变了，
+     * 拿「导出那一刻」的值当归因会给出假信号（例如把「跑完切回 98260」读成自动回退）。
+     */
+    private String rootPathKey = "";
+    private boolean chainSession;
+    private String device;
+    private String build;
+    private String kernel;
+
     void begin(long nowMs) {
+        begin(nowMs, "", false, null, null, null);
+    }
+
+    void begin(long nowMs, String rootPathKey, boolean chainSession,
+               String device, String build, String kernel) {
         number++;
         startedAt = nowMs;
         durationMs = 0;
         buffer.setLength(0);
         cached = "";
         truncated = false;
+        this.rootPathKey = rootPathKey == null ? "" : rootPathKey;
+        this.chainSession = chainSession;
+        this.device = device;
+        this.build = build;
+        this.kernel = kernel;
+    }
+
+    /** 本次会话是否跑过提权链；诊断、维护、清理都不算。 */
+    boolean chainSession() {
+        return chainSession;
     }
 
     void finish(long nowMs) {
@@ -55,10 +82,10 @@ final class ConsoleSession {
     }
 
     LogReport snapshot(String version, long nowMs, boolean details) {
-        return snapshot(version, nowMs, details, LogReport.Attribution.NONE);
+        return snapshot(version, nowMs, details, LogReport.ChainResult.NONE);
     }
 
-    LogReport snapshot(String version, long nowMs, boolean details, LogReport.Attribution attribution) {
+    LogReport snapshot(String version, long nowMs, boolean details, LogReport.ChainResult chain) {
         int lines = 0;
         for (int i = 0; i < buffer.length(); i++) {
             if (buffer.charAt(i) == '\n') lines++;
@@ -66,6 +93,10 @@ final class ConsoleSession {
         if (buffer.length() > 0 && buffer.charAt(buffer.length() - 1) != '\n') lines++;
         // text() 在截断时会多显示一行提示，摘要的行数要跟界面对得上。
         if (truncated) lines++;
+        LogReport.ChainResult result = chainSession && chain != null ? chain : LogReport.ChainResult.NONE;
+        LogReport.Attribution attribution = new LogReport.Attribution(
+                rootPathKey, result.activePath, result.chainElapsedMs, result.stage,
+                result.profileSha, device, build, kernel);
         return new LogReport(version, number, elapsedMs(nowMs), lines, truncated,
                 details ? buffer.toString() : null, attribution);
     }

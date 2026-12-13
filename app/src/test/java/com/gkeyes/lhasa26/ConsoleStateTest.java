@@ -47,29 +47,48 @@ public class ConsoleStateTest {
         assertFalse(ui.diagnosticEnabled());
     }
 
-    /** 维护操作会单独开一次会话，不能把上一轮的记录算进去。 */
+    /** 归因在会话开始时定下：之后切路径、再导出，也不会把旧会话说成新路径。 */
     @Test
-    public void sessionRestartClearsPreviousRun() {
+    public void attributionIsSnapshottedAtSessionStart() {
         ConsoleSession session = new ConsoleSession();
-        session.begin(1000);
-        session.append("上一轮：提权失败\n");
-        LogReport.Attribution attribution = new LogReport.Attribution(
-                ConsoleState.PATH_TIMER_98260, "TIMER_98260", 41_000L, "验证", "", "lhasa",
-                "OS4.0.32.0.XPNCNXM", "6.18.21-android17");
-        LogReport report = session.snapshot("0.4.1-dev", 1200, true, attribution);
+        session.begin(1000, ConsoleState.PATH_WACOM_99491, true, "lhasa", "OS4.0.32.0.XPNCNXM",
+                "6.18.21-android17");
+        session.append("跑完 99491\n");
+        LogReport.ChainResult chain = new LogReport.ChainResult(
+                ConsoleState.PATH_WACOM_99491, 41_000L, "验证", "sha-abc");
+        session.finish(1200);
+        LogReport report = session.snapshot("0.4.1-dev", 1200, true, chain);
 
-        session.begin(5000);
-        session.append("维护：已提交清理请求\n");
-        LogReport after = session.snapshot("0.4.1-dev", 5100, true);
-        assertEquals(false, after.format().contains("上一轮"));
-        assertEquals(true, after.format().contains("维护：已提交清理请求"));
-        // 旧快照不受后续写入影响，且仍然带着归因字段。
+        // 会话结束、用户切回 98260，旧快照仍然记录 99491。
+        session.begin(5000, ConsoleState.PATH_TIMER_98260, true, "lhasa", "OS4.0.32.0.XPNCNXM",
+                "6.18.21-android17");
+        session.append("新一轮\n");
+
         String formatted = report.format();
-        assertEquals(true, formatted.contains("root_path=TIMER_98260"));
+        assertEquals(true, formatted.contains("root_path=WACOM_99491"));
+        assertEquals(true, formatted.contains("active_path=WACOM_99491"));
         assertEquals(true, formatted.contains("chain_elapsed_ms=41000"));
         assertEquals(true, formatted.contains("stage=验证"));
-        assertEquals(true, formatted.contains("kernel=6.18.21-android17"));
-        assertEquals(false, formatted.contains("维护：已提交清理请求"));
+        assertEquals(true, formatted.contains("elapsed_ms=200"));
+        assertEquals(false, formatted.contains("新一轮"));
+    }
+
+    /** 诊断/维护会话不跑链，摘要里不能出现上一轮的 active_path/stage/profile。 */
+    @Test
+    public void nonChainSessionsCarryNoChainAttribution() {
+        ConsoleSession session = new ConsoleSession();
+        session.begin(1000, ConsoleState.PATH_TIMER_98260, false, "lhasa", "", "");
+        session.append("维护：已提交清理请求\n");
+        session.finish(1000);
+        LogReport.ChainResult stale = new LogReport.ChainResult(
+                ConsoleState.PATH_WACOM_99491, 41_000L, "验证", "sha-abc");
+        String formatted = session.snapshot("1.0", 1000, false, stale).format();
+        assertEquals(true, formatted.contains("root_path=TIMER_98260"));
+        assertEquals(false, formatted.contains("active_path"));
+        assertEquals(false, formatted.contains("stage="));
+        assertEquals(false, formatted.contains("profile_sha256"));
+        assertEquals(false, formatted.contains("chain_elapsed_ms"));
+        assertEquals(true, formatted.contains("elapsed_ms=0"));
     }
 
     /** 摘要只允许单行标量：换行注入会被压平，超长值会被截断。 */

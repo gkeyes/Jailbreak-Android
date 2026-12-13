@@ -40,10 +40,20 @@ public class LogRedactorTest {
     }
 
     @Test
-    public void masksKernelPointersAndLongHex() {
+    public void masksPointerLikeAddressesOnly() {
         assertEquals("site=***", LogRedactor.redact("site=0xffffffc008000000"));
-        assertEquals("ptr=***", LogRedactor.redact("ptr=0123456789ABCDEF"));
+        assertEquals("user=***", LogRedactor.redact("user=0x7fa1b2c3d000"));
         assertEquals("code=0x12", LogRedactor.redact("code=0x12"));
+        assertEquals("edr=0x1f00000000", LogRedactor.redact("edr=0x1f00000000"));
+    }
+
+    /** /proc/self/status 的能力位是裸十六进制（16 位零填充），不能被当成指针。 */
+    @Test
+    public void keepsRealCapabilityMasksAndHashes() {
+        assertEquals("CapEff:\t000001ffffffffff", LogRedactor.redact("CapEff:\t000001ffffffffff"));
+        assertEquals("CapBnd:\t00000000000003ff", LogRedactor.redact("CapBnd:\t00000000000003ff"));
+        String sha = "[p] profile_ok sha256=2f1c9a3e77b14a2c9d3a0b1c2d3e4f50";
+        assertEquals(sha, LogRedactor.redact(sha));
     }
 
     @Test
