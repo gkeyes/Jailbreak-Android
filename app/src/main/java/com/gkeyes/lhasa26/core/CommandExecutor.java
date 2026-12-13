@@ -126,8 +126,12 @@ public interface CommandExecutor {
         } catch (Exception failure) {
             // 仍然是 best-effort：保留已解出的内容，但要留痕——
             // 否则「读取被中断」和「命令本来就没输出」在日志里长得一样，排障时会误判。
+            // stdout/stderr 共用同一个 sink，先补齐换行，避免标记粘到别的流的半行后面。
             synchronized (sink) {
-                sink.append("\n[输出读取中断：").append(failure.getClass().getSimpleName()).append("]\n");
+                if (sink.length() > 0 && sink.charAt(sink.length() - 1) != '\n') {
+                    sink.append('\n');
+                }
+                sink.append("[输出读取中断：").append(failure.getClass().getSimpleName()).append("]\n");
             }
         }
     }

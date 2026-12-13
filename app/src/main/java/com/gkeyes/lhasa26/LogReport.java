@@ -2,17 +2,88 @@ package com.gkeyes.lhasa26;
 
 import com.gkeyes.lhasa26.core.LogRedactor;
 
-/** Immutable export snapshot. A summary never carries the raw log into the I/O queue. */
+/**
+ * 不可变的导出快照。摘要只由标量拼成，日志原文只出现在明细里。
+ *
+ * <p>摘要刻意保留「跑的是哪条路径、停在哪一步、profile 是哪个」这类归因字段：
+ * 它们不含个人身份信息，却是拿到摘要的人判断问题的前提。
+ */
 final class LogReport {
+
+    /** 归因信息；全部为空时摘要只输出基础统计。 */
+    static final class Attribution {
+        static final Attribution NONE = new Attribution(null, null, -1L, null, null, null, null, null);
+
+        final String rootPath;
+        final String activePath;
+        final long chainElapsedMs;
+        final String stage;
+        final String profileSha;
+        final String device;
+        final String build;
+        final String kernel;
+
+        Attribution(String rootPath, String activePath, long chainElapsedMs, String stage,
+                    String profileSha, String device, String build, String kernel) {
+            this.rootPath = rootPath;
+            this.activePath = activePath;
+            this.chainElapsedMs = chainElapsedMs;
+            this.stage = stage;
+            this.profileSha = profileSha;
+            this.device = device;
+            this.build = build;
+            this.kernel = kernel;
+        }
+    }
+
     private final String summary;
     private final String detail;
 
     LogReport(String version, int session, long durationMs, int lines, boolean truncated, String detail) {
+        this(version, session, durationMs, lines, truncated, detail, Attribution.NONE);
+    }
+
+    LogReport(String version, int session, long durationMs, int lines, boolean truncated,
+              String detail, Attribution attribution) {
         String safeVersion = version != null && version.matches("[A-Za-z0-9._+-]{1,48}")
                 ? version : "unknown";
-        summary = "app=" + safeVersion + "\nsession=" + session + "\nelapsed_ms=" + durationMs
-                + "\nretained_lines=" + lines + "\ntruncated=" + truncated + "\n";
+        StringBuilder text = new StringBuilder()
+                .append("app=").append(safeVersion)
+                .append("\nsession=").append(session)
+                .append("\nelapsed_ms=").append(durationMs)
+                .append("\nretained_lines=").append(lines)
+                .append("\ntruncated=").append(truncated).append('\n');
+        if (attribution != null) {
+            append(text, "root_path", attribution.rootPath);
+            append(text, "active_path", attribution.activePath);
+            if (attribution.chainElapsedMs > 0L) {
+                text.append("chain_elapsed_ms=").append(attribution.chainElapsedMs).append('\n');
+            }
+            append(text, "stage", attribution.stage);
+            append(text, "profile_sha256", attribution.profileSha);
+            append(text, "device", attribution.device);
+            append(text, "build", attribution.build);
+            append(text, "kernel", attribution.kernel);
+        }
+        summary = text.toString();
         this.detail = detail;
+    }
+
+    /**
+     * 只接受单行、定长的标量：换行会伪造字段，超长值会把文件撑坏。
+     */
+    private static void append(StringBuilder text, String key, String value) {
+        if (value == null) {
+            return;
+        }
+        String flat = value.replace('\r', ' ').replace('\n', ' ').trim();
+        if (flat.isEmpty() || "—".equals(flat)) {
+            return;
+        }
+        if (flat.length() > 120) {
+            flat = flat.substring(0, 120) + "…";
+        }
+        text.append(key).append('=').append(flat).append('\n');
     }
 
     boolean hasDetails() {
@@ -20,7 +91,9 @@ final class LogReport {
     }
 
     String format() {
-        if (!hasDetails()) return summary;
+        if (!hasDetails()) {
+            return summary;
+        }
         return summary + "\n[本地脱敏记录，分享前请人工检查]\n" + LogRedactor.redact(detail);
     }
 }

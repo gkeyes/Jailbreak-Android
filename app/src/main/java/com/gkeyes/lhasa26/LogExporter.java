@@ -19,7 +19,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** One write at a time across Activity recreation; never hold the Activity in the queue. */
 final class LogExporter {
     private static final String DIRECTORY = "Download/lhasa26/";
-    private static final ExecutorService IO = Executors.newSingleThreadExecutor();
+    private static final ExecutorService IO = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "lhasa-log-export");
+        thread.setDaemon(true);
+        return thread;
+    });
     private static final AtomicBoolean SAVING = new AtomicBoolean();
 
     private LogExporter() {}

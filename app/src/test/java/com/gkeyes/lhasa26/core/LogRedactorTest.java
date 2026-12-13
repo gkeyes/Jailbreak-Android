@@ -31,10 +31,25 @@ public class LogRedactorTest {
         assertEquals("serial=*** imei=*** token=***", out);
     }
 
+    /** KASLR 位移与 CapEff 这类标定值是排障必需项，不能被地址规则打掉。 */
     @Test
-    public void masksAddressesButKeepsVersionAndShortCodes() {
-        assertEquals("version=1.2.3-g1234 address=*** ptr=*** code=0x12",
-                LogRedactor.redact("version=1.2.3-g1234 address=0xabcdef ptr=0123456789ABCDEF code=0x12"));
+    public void keepsKaslrSlideAndShortConstants() {
+        String in = "slide = 0x1f000000（slide_probe） calc=0x1f000000 cap=0x3fffffffff";
+        assertEquals(in, LogRedactor.redact(in));
+        assertEquals("0x100000 / 0x200000", LogRedactor.redact("0x100000 / 0x200000"));
+    }
+
+    @Test
+    public void masksKernelPointersAndLongHex() {
+        assertEquals("site=***", LogRedactor.redact("site=0xffffffc008000000"));
+        assertEquals("ptr=***", LogRedactor.redact("ptr=0123456789ABCDEF"));
+        assertEquals("code=0x12", LogRedactor.redact("code=0x12"));
+    }
+
+    @Test
+    public void keepsKernelVersion() {
+        String in = "kernel=6.18.21-android17-5-g805aa6adea19-abogki565292102-4k";
+        assertEquals(in, LogRedactor.redact(in));
     }
 
     @Test
@@ -46,8 +61,20 @@ public class LogRedactorTest {
 
     @Test
     public void masksIpv6AndDeviceFieldsButKeepsTimes() {
-        assertEquals("12:34:56 [***] ***\ndevice=***\nok",
+        assertEquals("12:34:56 [***] ***\ndevice=*** build\nok",
                 LogRedactor.redact("12:34:56 [2001:db8::1] fe80::1%wlan0\ndevice=example build\nok"));
+    }
+
+    /** 值替换不能吞掉行尾标点：日志里 boot_id 常包在中文括号中。 */
+    @Test
+    public void masksFieldValueWithoutEatingTrailingText() {
+        assertEquals("[99491] 缓存命中（boot_id=***）本 boot 复用",
+                LogRedactor.redact("[99491] 缓存命中（boot_id=2f1c9a3e-77b1-4a2c-9d3a-0b1c2d3e4f50）本 boot 复用"));
+    }
+
+    @Test
+    public void masksWholeHeaderValue() {
+        assertEquals("Authorization=***", LogRedactor.redact("Authorization: Bearer test-token-value"));
     }
 
     @Test

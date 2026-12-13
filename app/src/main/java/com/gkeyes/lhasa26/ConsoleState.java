@@ -115,12 +115,16 @@ final class ConsoleState {
         keepScreenOn = value;
     }
 
-    boolean isShizukuAlive() {
-        return shizukuAlive;
-    }
-
     boolean isShizukuGranted() {
         return shizukuGranted;
+    }
+
+    String deviceLabel() {
+        return device;
+    }
+
+    String buildLabel() {
+        return build;
     }
 
     boolean isKeepScreenOn() {

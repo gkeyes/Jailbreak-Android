@@ -46,7 +46,8 @@ public class ConsoleSessionTest {
         session.append("保留😀\n".repeat(800));
         assertFalse(session.text().contains("xxx"));
         assertTrue(session.text().endsWith("保留😀\n"));
-        assertTrue(session.snapshot("1", 1, false).format().contains("retained_lines=800\ntruncated=true"));
+        // 界面上还会多一行「已省略…」提示，摘要行数要和它对得上。
+        assertTrue(session.snapshot("1", 1, false).format().contains("retained_lines=801\ntruncated=true"));
         session.begin(20);
         assertTrue(session.snapshot("1", 22, false).format().contains("truncated=false"));
     }

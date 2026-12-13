@@ -19,9 +19,11 @@
 
 「记录」页有两个入口，行为与边界见根目录 `docs/console-log-export.md`：
 
-- **导出摘要**（`FoldEvent.EXPORT`）：不含日志原文，只带版本、会话号、耗时、行数、是否截断。
+- **导出摘要**（`FoldEvent.EXPORT`）：不含日志原文，只带版本、会话号、耗时、行数、是否截断，
+  以及 root_path/active_path/stage/profile_sha256/device/build/kernel 这类归因字段。
 - **另存脱敏日志…**（`FoldEvent.EXPORT_DETAIL`）：走本模块的确认框，提示可能含设备信息后
   才写入 `Download/lhasa26/`，正文经 `LogRedactor` 过滤。
+- 本次会话没有日志时：摘要按钮禁用、明细入口隐藏（`FoldPages.kt` 里 `lineCount > 0` 判断）。
 
 ## 帮助文案
 
@@ -37,7 +39,8 @@
 
 ## 布局
 
-- 宽度 ≥ 700dp 用左侧导航栏，≥ 872dp 且 `fontScale ≤ 1.35` 用宽版单列。
+- 宽度 ≥ 700dp 用左侧导航栏（带栏时正文起始位再扣掉栏宽，实际进入宽版的阈值约 958dp）；
+  不带栏时 ≥ 768dp 且 `fontScale ≤ 1.35` 才用宽版两列。判断代码在 `FoldConsole.kt` 的 `rail` / `wide`。
 - 折叠屏展开/闭合会改变 density，`AndroidManifest` 的 `configChanges` 必须覆盖
   `density|screenLayout|screenSize|uiMode|fontScale|locale`，否则 Activity 会重建，
   而宿主 `onDestroy` 里有 `engine.stop()`，会在提权中途把会话掐掉。

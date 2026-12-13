@@ -86,4 +86,20 @@ public class CommandExecutorDrainTest {
         assertEquals(true, out.startsWith(prefix));
         assertEquals(true, out.contains("[输出读取中断：IOException]"));
     }
+
+    /** 两条流共用一个 sink：标记必须自成一行，不能粘在别的流的半行后面。 */
+    @Test
+    public void interruptedMarkerAlwaysStartsOnItsOwnLine() {
+        StringBuilder sink = new StringBuilder("stderr 半行内容");
+        InputStream broken = new InputStream() {
+            @Override
+            public int read() throws java.io.IOException {
+                throw new java.io.IOException("boom");
+            }
+        };
+        CommandExecutor.drain(broken, sink);
+        String[] lines = sink.toString().split("\n");
+        assertEquals("stderr 半行内容", lines[0]);
+        assertEquals("[输出读取中断：IOException]", lines[1]);
+    }
 }

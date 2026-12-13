@@ -10,19 +10,86 @@ import org.junit.Test;
 
 public class ConsoleStateTest {
 
-    /** 界面模块与 core 各存了一份路径键，这里锁住三者一致，避免又出现多份真相。 */
+    /** core、宿主、界面模块各存了一份路径键，这里把它们锁在一起，避免再出现多份真相。 */
     @Test
-    public void pathKeysMatchCoreEnum() {
+    public void pathKeysMatchCoreEnumAndUiModule() {
         assertEquals(com.gkeyes.lhasa26.core.RootPath.TIMER_98260.key(), ConsoleState.PATH_TIMER_98260);
         assertEquals(com.gkeyes.lhasa26.core.RootPath.WACOM_99491.key(), ConsoleState.PATH_WACOM_99491);
+        assertEquals(ConsoleState.PATH_TIMER_98260,
+                com.gkeyes.lhasa26.ui.FoldUiStateKt.ROOT_PATH_TIMER_98260);
+        assertEquals(ConsoleState.PATH_WACOM_99491,
+                com.gkeyes.lhasa26.ui.FoldUiStateKt.ROOT_PATH_WACOM_99491);
+    }
+
+    /** 引擎状态优先于「路径不可用」：PARKED 时不该退回成未适配提示。 */
+    @Test
+    public void engineStateOutranksUnavailablePath() {
+        ConsoleState ui = new ConsoleState();
+        ui.setShizuku(true, true);
+        ui.setPathKey(ConsoleState.PATH_WACOM_99491);
+        ui.setPathAvailability(false, "profile sha256 不匹配");
+        ui.setRootStateKey("PARKED");
+        FoldUiState state = ui.toUiState("", "1.0");
+        assertEquals("已 PARKED · 请重启设备", state.getActionLabel());
+        assertEquals("profile sha256 不匹配", state.getRootPathNote());
+    }
+
+    /** 运行中即使路径不可用，也不能把按钮点亮。 */
+    @Test
+    public void runningWinsOverUnavailablePath() {
+        ConsoleState ui = new ConsoleState();
+        ui.setShizuku(true, true);
+        ui.setPathKey(ConsoleState.PATH_WACOM_99491);
+        ui.setPathAvailability(false, "profile 未校验");
+        ui.setRootStateKey("RUNNING");
+        ui.setRunning(true);
+        assertFalse(ui.primaryEnabled());
+        assertFalse(ui.diagnosticEnabled());
+    }
+
+    /** 维护操作会单独开一次会话，不能把上一轮的记录算进去。 */
+    @Test
+    public void sessionRestartClearsPreviousRun() {
+        ConsoleSession session = new ConsoleSession();
+        session.begin(1000);
+        session.append("上一轮：提权失败\n");
+        LogReport.Attribution attribution = new LogReport.Attribution(
+                ConsoleState.PATH_TIMER_98260, "TIMER_98260", 41_000L, "验证", "", "lhasa",
+                "OS4.0.32.0.XPNCNXM", "6.18.21-android17");
+        LogReport report = session.snapshot("0.4.1-dev", 1200, true, attribution);
+
+        session.begin(5000);
+        session.append("维护：已提交清理请求\n");
+        LogReport after = session.snapshot("0.4.1-dev", 5100, true);
+        assertEquals(false, after.format().contains("上一轮"));
+        assertEquals(true, after.format().contains("维护：已提交清理请求"));
+        // 旧快照不受后续写入影响，且仍然带着归因字段。
+        String formatted = report.format();
+        assertEquals(true, formatted.contains("root_path=TIMER_98260"));
+        assertEquals(true, formatted.contains("chain_elapsed_ms=41000"));
+        assertEquals(true, formatted.contains("stage=验证"));
+        assertEquals(true, formatted.contains("kernel=6.18.21-android17"));
+        assertEquals(false, formatted.contains("维护：已提交清理请求"));
+    }
+
+    /** 摘要只允许单行标量：换行注入会被压平，超长值会被截断。 */
+    @Test
+    public void attributionCannotInjectExtraLines() {
+        LogReport.Attribution attribution = new LogReport.Attribution(
+                "TIMER_98260\nfake_field=1", null, -1L, "x".repeat(300), "", null, null, null);
+        LogReport report = new LogReport("1.0", 1, 10, 1, false, null, attribution);
+        String formatted = report.format();
+        assertEquals(false, formatted.contains("\nfake_field="));
+        assertEquals(true, formatted.contains("stage=" + "x".repeat(120) + "…"));
     }
 
     @Test
     public void defaultPathIsRunnableBeforeAuthorization() {
         ConsoleState ui = new ConsoleState();
         assertEquals("开启 Shizuku 并授权", ui.toUiState("", "1.0").getActionLabel());
+        // 未授权时仍然可点：点一下就是去拉起 Shizuku 并请求授权。
         assertTrue(ui.primaryEnabled());
-        assertFalse(ui.diagnosticEnabled() && !ui.primaryEnabled() && false);
+        assertTrue(ui.diagnosticEnabled());
     }
 
     @Test

@@ -316,7 +316,7 @@ public final class ConsoleActivity extends ComponentActivity
                     break;
                 }
                 LogExporter.save(this, session.snapshot(appVersion, SystemClock.elapsedRealtime(),
-                        event == FoldEvent.EXPORT_DETAIL));
+                        event == FoldEvent.EXPORT_DETAIL, attribution()));
                 break;
             case CLEAN:
                 maintenance("cd /data/local/tmp 2>/dev/null; for f in " + CLEAN_TARGETS
@@ -396,7 +396,26 @@ public final class ConsoleActivity extends ComponentActivity
             toast("正在运行，操作已取消");
             return;
         }
+        // 维护操作也会往日志里写，单独算一次会话，别混进上一轮运行的记录。
+        session.begin(SystemClock.elapsedRealtime());
+        ui.setElapsed("0 s");
         toast(done);
+    }
+
+    /** 摘要里保留归因字段：跑的是哪条路径、停在哪一步、profile 是哪个。 */
+    private LogReport.Attribution attribution() {
+        if (engine == null) {
+            return LogReport.Attribution.NONE;
+        }
+        return new LogReport.Attribution(
+                selectedRootPath.key(),
+                engine.getActivePath() == null ? null : engine.getActivePath().key(),
+                engine.getChainElapsedMs(),
+                engine.getLastStepLabel(),
+                engine.getProfileSha256(),
+                ui.deviceLabel(),
+                ui.buildLabel(),
+                ui.kernelLabel());
     }
 
     private String versionName() {
@@ -416,6 +435,9 @@ public final class ConsoleActivity extends ComponentActivity
     @Override
     public void onStatus(String text) {
         runOnUiThread(() -> {
+            if (console == null) {
+                return;
+            }
             ui.setStatus(text);
             render();
         });
@@ -446,6 +468,9 @@ public final class ConsoleActivity extends ComponentActivity
     @Override
     public void onStep(int index, String label) {
         runOnUiThread(() -> {
+            if (console == null) {
+                return;
+            }
             ui.setStep(label);
             render();
         });
@@ -454,7 +479,7 @@ public final class ConsoleActivity extends ComponentActivity
     @Override
     public void onDevice(DeviceSnapshot snapshot) {
         runOnUiThread(() -> {
-            if (snapshot == null) {
+            if (console == null || snapshot == null) {
                 return;
             }
             ui.setDevice(snapshot.device, snapshot.build, snapshot.kernel, snapshot.isKernelSupported());
@@ -469,6 +494,9 @@ public final class ConsoleActivity extends ComponentActivity
     @Override
     public void onRootPathAvailability(boolean available, String reason) {
         runOnUiThread(() -> {
+            if (console == null) {
+                return;
+            }
             ui.setPathAvailability(available, reason);
             render();
         });

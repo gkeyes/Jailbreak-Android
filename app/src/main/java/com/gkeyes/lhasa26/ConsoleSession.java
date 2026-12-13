@@ -55,12 +55,18 @@ final class ConsoleSession {
     }
 
     LogReport snapshot(String version, long nowMs, boolean details) {
+        return snapshot(version, nowMs, details, LogReport.Attribution.NONE);
+    }
+
+    LogReport snapshot(String version, long nowMs, boolean details, LogReport.Attribution attribution) {
         int lines = 0;
         for (int i = 0; i < buffer.length(); i++) {
             if (buffer.charAt(i) == '\n') lines++;
         }
         if (buffer.length() > 0 && buffer.charAt(buffer.length() - 1) != '\n') lines++;
+        // text() 在截断时会多显示一行提示，摘要的行数要跟界面对得上。
+        if (truncated) lines++;
         return new LogReport(version, number, elapsedMs(nowMs), lines, truncated,
-                details ? buffer.toString() : null);
+                details ? buffer.toString() : null, attribution);
     }
 }
