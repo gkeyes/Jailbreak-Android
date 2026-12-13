@@ -1,0 +1,82 @@
+name: verify
+
+# 轻量校验：只编译 + 跑 JVM 单测，不打包、不签名、不发布 APK。
+# 发布构建仍由 build.yml 负责（需提交信息含 [apk]/[release] 或手动触发）。
+
+on:
+  push:
+    branches: [ next ]
+    paths:
+      - 'app/src/**'
+      - 'design/miuix-console/ui/src/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle/**'
+      - 'gradlew'
+      - '.github/workflows/verify.yml'
+  pull_request:
+    paths:
+      - 'app/src/**'
+      - 'design/miuix-console/ui/src/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare SDK
+        run: |
+          set +e
+          for root in "${ANDROID_SDK_ROOT:-}" /usr/local/lib/android/sdk /opt/android-sdk; do
+            if [ -n "$root" ] && [ -d "$root/platforms" ]; then
+              echo "ANDROID_SDK_ROOT=$root" >> "$GITHUB_ENV"
+              if [ -x "$root/cmdline-tools/latest/bin/sdkmanager" ]; then
+                yes | "$root/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1
+              fi
+              break
+            fi
+          done
+
+      - name: Gradle cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: verify-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            verify-v1-${{ runner.os }}-
+
+      - name: JVM 单测（含界面库编译）
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew --no-daemon :app:testDebugUnitTest 2>&1 | tail -40
+
+      - name: 汇总
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import glob, xml.etree.ElementTree as ET
+          total = failed = 0
+          for path in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              root = ET.parse(path).getroot()
+              total += int(root.get("tests", 0))
+              failed += int(root.get("failures", 0)) + int(root.get("errors", 0))
+          print(f"单元测试：{total} 项，失败 {failed} 项")
+          PY

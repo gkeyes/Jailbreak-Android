@@ -2,10 +2,11 @@ name: Console UI
 
 on:
   push:
-    branches: [next-99491-realcred]
+    branches: [ next ]
     paths:
       - 'design/miuix-console/**'
       - '.github/workflows/console-ui.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
