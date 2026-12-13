@@ -1,30 +1,19 @@
-name: verify
+name: logic-check
 
-# 轻量校验：只编译 + 跑 JVM 单测，不打包、不签名、不发布 APK。
-# 发布构建仍由 build.yml 负责（需提交信息含 [apk]/[release] 或手动触发）。
+# 只校验逻辑：编译 + JVM 单测，不打包、不签名、不发布。
+#
+# 刻意只保留手动触发：883ee36 删除旧 verify.yml 的原因就是「与 build.yml 重叠、
+# 每次 push 都烧额度」。这里改成需要时手动点一次，常态不消耗 Actions 分钟。
+# 发布构建仍走 build.yml（提交信息含 [apk]/[release] 或手动触发）。
 
 on:
-  push:
-    branches: [ next ]
-    paths:
-      - 'app/src/**'
-      - 'design/miuix-console/ui/src/**'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - 'gradle/**'
-      - 'gradlew'
-      - '.github/workflows/verify.yml'
-  pull_request:
-    paths:
-      - 'app/src/**'
-      - 'design/miuix-console/ui/src/**'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: verify-${{ github.ref }}
+  group: logic-check
   cancel-in-progress: true
 
 jobs:
@@ -58,9 +47,9 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: verify-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/wrapper/gradle-wrapper.properties') }}
+          key: logic-check-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
-            verify-v1-${{ runner.os }}-
+            logic-check-v1-${{ runner.os }}-
 
       - name: JVM 单测（含界面库编译）
         run: |
