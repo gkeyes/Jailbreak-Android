@@ -420,8 +420,8 @@ public final class ConsoleActivity extends ComponentActivity
         }
         boolean retry = session.kind() == ConsoleSession.KIND_RETRY;
         String activePath = activePathKey();
-        boolean profileRelevant = ConsoleSession.PATH_WACOM_99491.equals(activePath)
-                || ConsoleSession.PATH_WACOM_99491.equals(selectedRootPath.key());
+        boolean profileRelevant = ConsoleState.PATH_WACOM_99491.equals(activePath)
+                || ConsoleState.PATH_WACOM_99491.equals(selectedRootPath.key());
         return new LogReport.ChainResult(
                 retry ? null : activePath,
                 retry ? -1L : engine.getChainElapsedMs(),
