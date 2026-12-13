@@ -39,7 +39,6 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
     };
 
     private static final long IDLE_AVAILABLE_KB = 1500000L;
-    private static final long CLEAN_SKIP_AVAILABLE_KB = 3000000L;
     private static final long DEPLOY_TIMEOUT_MS = 8000L;
     private static final long DEPLOY_JOIN_MS = 1500L;
     private static final int TEMP_ROOT_PROBE_TIMEOUT_S = 3;
@@ -654,7 +653,6 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
 
         step(3);
         status("等待系统空闲");
-        cleanMemory();
         waitForIdle();
 
         step(4);
@@ -1633,46 +1631,6 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
             }
         } catch (Exception ignored) {
             // Recording the failure must never mask the original error.
-        }
-    }
-
-    private void cleanMemory() {
-        try {
-            long[] before = memoryState();
-            if (before[1] >= CLEAN_SKIP_AVAILABLE_KB) {
-                append("清理系统内存：跳过（MemAvailable " + before[1] + " kB 已超过 "
-                        + CLEAN_SKIP_AVAILABLE_KB + " kB，无需中断后台应用）");
-                return;
-            }
-            CommandResult stop = run("am force-stop com.tencent.mm 2>/dev/null; am force-stop com.tencent.mobileqq 2>/dev/null; true", true);
-            long[] after = memoryState();
-            append("清理系统内存：MemFree " + before[0] + "→" + after[0] + " kB · MemAvailable "
-                    + before[1] + "→" + after[1] + " kB"
-                    + (stop.exitCode == 0 ? "" : "（命令退出码 " + stop.exitCode + "）"));
-        } catch (Exception ignored) {
-            append("清理系统内存：跳过");
-        }
-    }
-
-    private long[] memoryState() {
-        try {
-            String out = run("grep -E '^(MemFree|MemAvailable):' /proc/meminfo 2>/dev/null", true).output.trim();
-            long free = -1L;
-            long available = -1L;
-            for (String line : out.split("\\n")) {
-                String[] fields = line.trim().split("\\s+");
-                if (fields.length < 2) {
-                    continue;
-                }
-                if (fields[0].startsWith("MemFree")) {
-                    free = Long.parseLong(fields[1]);
-                } else if (fields[0].startsWith("MemAvailable")) {
-                    available = Long.parseLong(fields[1]);
-                }
-            }
-            return new long[]{free, available};
-        } catch (Exception ignored) {
-            return new long[]{-1L, -1L};
         }
     }
 

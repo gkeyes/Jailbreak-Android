@@ -56,7 +56,8 @@ fun FoldConsole(
     val barStates = listOf(rememberTopAppBarState(), rememberTopAppBarState(), rememberTopAppBarState())
     val onRequest: (FoldEvent) -> Unit = { intent ->
         when (intent) {
-            FoldEvent.HELP, FoldEvent.SETTINGS, FoldEvent.CLEAN, FoldEvent.SOFT_REBOOT, FoldEvent.REBOOT -> {
+            FoldEvent.HELP, FoldEvent.SETTINGS, FoldEvent.CLEAN, FoldEvent.SOFT_REBOOT,
+            FoldEvent.REBOOT, FoldEvent.EXPORT_DETAIL -> {
                 menuOpen = false
                 dialog = intent
             }

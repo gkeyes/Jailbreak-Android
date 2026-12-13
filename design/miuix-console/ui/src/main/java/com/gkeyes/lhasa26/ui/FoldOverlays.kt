@@ -214,6 +214,8 @@ internal fun FoldDialogs(
 
     val (title, summary) = when (event) {
         FoldEvent.SETTINGS -> "设置" to null
+        FoldEvent.EXPORT_DETAIL -> "保存脱敏日志？" to
+            "日志将写入下载目录，可能仍含设备信息和私人内容。对外分享建议改用不含原文的摘要。"
         FoldEvent.CLEAN -> "清理临时文件" to
             "将清理本次日志、su 输出、阶段面包屑与 slide 缓存。\n不会清除防 panic 标记（它绑定本次开机，重启后自然失效）。"
         FoldEvent.SOFT_REBOOT -> "软重启（重载框架）" to
@@ -247,6 +249,7 @@ internal fun FoldDialogs(
             }
         } else {
             val action = when (event) {
+                FoldEvent.EXPORT_DETAIL -> "保存到本机"
                 FoldEvent.CLEAN -> "清理"
                 FoldEvent.SOFT_REBOOT -> "重载框架"
                 else -> "重启"

@@ -6,8 +6,7 @@ import java.util.regex.Pattern;
  * 日志导出前的脱敏。
  *
  * 导出的日志会被贴到群里、issue 里，里面不该出现能定位到某个人的东西。
- * 只处理"一眼就是标识符"的几类，**不做**通用长串替换——内核版本里就带
- * `g805aa6adea19` 这种片段，把它打码等于把日志废掉。
+ * 只供用户确认后的本地明细使用；模式匹配无法保证完整匿名，分享摘要不接受日志原文。
  */
 public final class LogRedactor {
 
@@ -18,13 +17,21 @@ public final class LogRedactor {
     private static final Pattern MAC = Pattern.compile(
             "\\b[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}\\b");
     private static final Pattern EMAIL = Pattern.compile(
-            "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
+            "(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
     private static final Pattern CN_MOBILE = Pattern.compile(
             "(?<!\\d)1[3-9]\\d{9}(?!\\d)");
-    /** 显式键值：serial=xxx / imei: xxx / token=xxx / password=xxx。 */
+    // Headers and quoted values can contain spaces; drop the rest of that line.
+    private static final Pattern PRIVATE_LINE = Pattern.compile(
+            "(?i)\\b(authorization|cookie|set-cookie|device|fingerprint|boot_id|profile_sha256)"
+                    + "\\b[\"']?[ \\t]*[=:][^\\r\\n]*");
     private static final Pattern SENSITIVE_KV = Pattern.compile(
-            "(?i)\\b(serial|serialno|imei|imsi|android_id|token|password|passwd|secret)"
-                    + "\\b\\s*[=:]\\s*\\S+");
+            "(?i)\\b(serial|serialno|imei|imsi|android_id|(?:access_|refresh_)?token|password|passwd|secret|api[_-]?key)"
+                    + "\\b[\"']?[ \\t]*[=:][ \\t]*(?:[\"'][^\\r\\n]*|\\S+)");
+    private static final Pattern ADDRESS = Pattern.compile(
+            "(?i)(?<![a-z0-9])(?:0x[0-9a-f]{6,}|[0-9a-f]{16,})(?![a-z0-9])");
+    private static final Pattern IPV6 = Pattern.compile(
+            "(?i)(?<![a-z0-9:])(?=[a-f0-9:]*::|(?:[a-f0-9]{1,4}:){3})"
+                    + "[a-f0-9:]+(?:\\.[0-9]{1,3}){0,3}(?:%[a-z0-9_.-]+)?");
 
     private LogRedactor() {
     }
@@ -33,12 +40,14 @@ public final class LogRedactor {
         if (text == null || text.isEmpty()) {
             return text;
         }
-        String out = text;
+        String out = PRIVATE_LINE.matcher(text).replaceAll("$1=" + MASK);
+        out = SENSITIVE_KV.matcher(out).replaceAll("$1=" + MASK);
         out = EMAIL.matcher(out).replaceAll(MASK);
+        out = IPV6.matcher(out).replaceAll(MASK);
         out = MAC.matcher(out).replaceAll(MASK);
         out = IPV4.matcher(out).replaceAll(MASK);
+        out = ADDRESS.matcher(out).replaceAll(MASK);
         out = CN_MOBILE.matcher(out).replaceAll(MASK);
-        out = SENSITIVE_KV.matcher(out).replaceAll("$1=" + MASK);
         return out;
     }
 }

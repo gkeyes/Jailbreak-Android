@@ -90,9 +90,12 @@ internal fun FoldPages(
                     if (state.log.isBlank()) 0 else state.log.trimEnd('\r', '\n').lineSequence().count()
                 }
                 ActionSummary(
-                    title = "运行日志", summary = "$lineCount 行日志", action = "导出日志",
-                    onClick = { onEvent(FoldEvent.EXPORT) },
+                    title = "运行日志", summary = "$lineCount 行 · 摘要不含日志原文", action = "导出摘要",
+                    enabled = lineCount > 0, onClick = { onEvent(FoldEvent.EXPORT) },
                 )
+                if (lineCount > 0) {
+                    Operation("另存脱敏日志…") { onEvent(FoldEvent.EXPORT_DETAIL) }
+                }
                 if (!wide) LogText(state.log)
             }
         }, {

@@ -1,20 +1,17 @@
 package com.gkeyes.lhasa26;
 
-import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
-import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.MediaStore;
+import android.os.SystemClock;
 import android.view.WindowInsetsController;
 
 import androidx.activity.ComponentActivity;
 
 import com.gkeyes.lhasa26.core.DeviceSnapshot;
-import com.gkeyes.lhasa26.core.LogRedactor;
 import com.gkeyes.lhasa26.core.RootPath;
 import com.gkeyes.lhasa26.core.ShizukuExecutor;
 import com.gkeyes.lhasa26.core.WorkflowCallbacks;
@@ -22,12 +19,6 @@ import com.gkeyes.lhasa26.core.WorkflowEngine;
 import com.gkeyes.lhasa26.ui.FoldConsoleView;
 import com.gkeyes.lhasa26.ui.FoldEvent;
 import com.gkeyes.lhasa26.ui.FoldUiState;
-
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
 
 import rikka.shizuku.Shizuku;
 
@@ -65,7 +56,13 @@ public final class ConsoleActivity extends ComponentActivity
     private FoldConsoleView console;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final StringBuilder sessionLog = new StringBuilder();
+    private final ConsoleSession session = new ConsoleSession();
+    private String appVersion;
+    private boolean logRenderPending;
+    private final Runnable renderLog = () -> {
+        logRenderPending = false;
+        render();
+    };
 
     private final Shizuku.OnBinderReceivedListener binderReceivedListener =
             () -> refreshAuthorization();
@@ -89,7 +86,6 @@ public final class ConsoleActivity extends ComponentActivity
     private boolean shizukuAlive;
     private boolean shizukuGranted;
     private boolean keepScreenOn = true;
-    private long startAt;
 
     /** 当前选中的提权路径（持久化到 root_path，默认 98260）。 */
     private RootPath selectedRootPath = RootPath.TIMER_98260;
@@ -104,7 +100,7 @@ public final class ConsoleActivity extends ComponentActivity
             if (!running) {
                 return;
             }
-            elapsed = ((System.currentTimeMillis() - startAt) / 1000) + " s";
+            elapsed = (session.elapsedMs(SystemClock.elapsedRealtime()) / 1000) + " s";
             render();
             handler.postDelayed(this, 1000L);
         }
@@ -113,6 +109,7 @@ public final class ConsoleActivity extends ComponentActivity
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        appVersion = versionName();
         executor = new ShizukuExecutor();
         engine = new WorkflowEngine(getAssets(), executor, this);
         // 真机标定阶段：debug 包允许 verified=0 的 99491 profile 带警告运行；release 包一律 fail-closed。
@@ -171,6 +168,7 @@ public final class ConsoleActivity extends ComponentActivity
         Shizuku.removeRequestPermissionResultListener(permissionResultListener);
         if (console != null) {
             console.attachListener(null);
+            console = null;
         }
         if (engine != null) {
             engine.stop();
@@ -272,7 +270,18 @@ public final class ConsoleActivity extends ComponentActivity
         }
     }
 
+    private void requestLogRender() {
+        if (console != null && !logRenderPending) {
+            logRenderPending = true;
+            handler.postDelayed(renderLog, 100L);
+        }
+    }
+
     private void render() {
+        if (logRenderPending) {
+            handler.removeCallbacks(renderLog);
+            logRenderPending = false;
+        }
         if (console == null) {
             return;
         }
@@ -280,10 +289,10 @@ public final class ConsoleActivity extends ComponentActivity
         FoldUiState state = new FoldUiState(
                 status, privilege, authorization, actionLabel, stepText, elapsed,
                 device, build, kernel, compatibility,
-                sessionLog.toString(), latest,
+                session.text(), latest,
                 !running && pathAvailable, true, !running && pathAvailable, running,
                 running && !stepText.isEmpty(),
-                keepScreenOn, 0f, versionName(),
+                keepScreenOn, 0f, appVersion,
                 selectedRootPath.key(), cve99491Available, cve99491Reason);
         console.render(state);
     }
@@ -361,11 +370,17 @@ public final class ConsoleActivity extends ComponentActivity
                 }
                 break;
             case EXPORT:
-                exportLog();
+            case EXPORT_DETAIL:
+                if (session.text().isEmpty()) {
+                    toast("本次会话暂无日志");
+                    break;
+                }
+                LogExporter.save(this, session.snapshot(appVersion, SystemClock.elapsedRealtime(),
+                        event == FoldEvent.EXPORT_DETAIL));
                 break;
             case CLEAN:
                 maintenance("cd /data/local/tmp 2>/dev/null; for f in " + CLEAN_TARGETS
-                        + "; do [ -e \"$f\" ] && rm -f \"$f\"; done; true", "临时文件已清理");
+                        + "; do [ -e \"$f\" ] && rm -f \"$f\"; done; true", "已提交清理请求");
                 break;
             case SOFT_REBOOT:
                 // Compose 层已确认过；这里直接执行，避免第二次弹窗。
@@ -410,12 +425,26 @@ public final class ConsoleActivity extends ComponentActivity
     }
 
     private void beginRun() {
-        running = true;
-        startAt = System.currentTimeMillis();
+        session.begin(SystemClock.elapsedRealtime());
+        latest = "";
+        stepText = "";
+        elapsed = "0 s";
+        updateSessionTimer(true);
         refreshActionLabel();
-        handler.removeCallbacks(ticker);
-        handler.post(ticker);
         render();
+    }
+
+    private void updateSessionTimer(boolean active) {
+        if (active == running) return;
+        handler.removeCallbacks(ticker);
+        if (active) {
+            handler.postDelayed(ticker, 1000L);
+        } else if (running) {
+            long now = SystemClock.elapsedRealtime();
+            session.finish(now);
+            elapsed = (session.elapsedMs(now) / 1000) + " s";
+        }
+        running = active;
     }
 
     private void maintenance(String command, String done) {
@@ -427,55 +456,6 @@ public final class ConsoleActivity extends ComponentActivity
             return;
         }
         toast(done);
-    }
-
-    private void exportLog() {
-        String activePath = engine == null ? selectedRootPath.key() : engine.getActivePath().key();
-        String profileSha = engine == null ? "" : engine.getProfileSha256();
-        String stageLabel = engine == null ? "" : engine.getLastStepLabel();
-        String chainElapsed = engine == null || engine.getChainElapsedMs() <= 0L
-                ? elapsed
-                : String.format(Locale.US, "%.1fs", engine.getChainElapsedMs() / 1000.0);
-        String header = "app=" + versionName() + "\npackage=" + getPackageName()
-                + "\ndevice=" + device + " / " + build + "\nkernel=" + kernel
-                + "\nroot_path=" + selectedRootPath.key()
-                + "\nactive_path=" + activePath
-                + "\nprofile_sha256=" + (profileSha.isEmpty() ? "—" : profileSha)
-                + "\nstage=" + (stageLabel.isEmpty() ? "—" : stageLabel)
-                + "\nelapsed=" + (chainElapsed.isEmpty() ? "—" : chainElapsed)
-                + "\nexport=" + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())
-                + "\n\n";
-        String payload = LogRedactor.redact(header + sessionLog);
-        String name = "lhasa26-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".log";
-
-        Uri uri = null;
-        try {
-            ContentValues values = new ContentValues();
-            values.put(MediaStore.Downloads.DISPLAY_NAME, name);
-            values.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
-            values.put(MediaStore.Downloads.RELATIVE_PATH, "Download/lhasa26");
-            uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-            if (uri == null) {
-                toast("导出失败");
-                return;
-            }
-            try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-                if (out == null) {
-                    throw new IllegalStateException("openOutputStream 返回空");
-                }
-                out.write(payload.getBytes(StandardCharsets.UTF_8));
-            }
-            toast("日志已导出到 Download/lhasa26/" + name);
-        } catch (Exception error) {
-            if (uri != null) {
-                try {
-                    getContentResolver().delete(uri, null, null);
-                } catch (Exception ignored) {
-                    // 清理失败不影响给用户的错误提示
-                }
-            }
-            toast("导出失败：" + error.getMessage());
-        }
     }
 
     private String versionName() {
@@ -503,19 +483,18 @@ public final class ConsoleActivity extends ComponentActivity
     @Override
     public void onLog(String line) {
         runOnUiThread(() -> {
-            sessionLog.append(line);
-            if (sessionLog.length() > 60000) {
-                sessionLog.delete(0, sessionLog.length() - 40000);
-            }
-            render();
+            if (console == null) return;
+            session.append(line);
+            requestLogRender();
         });
     }
 
     @Override
     public void onTail(String text) {
         runOnUiThread(() -> {
+            if (console == null) return;
             latest = text == null ? "" : text;
-            render();
+            requestLogRender();
         });
     }
 
@@ -558,42 +537,26 @@ public final class ConsoleActivity extends ComponentActivity
     @Override
     public void onState(WorkflowEngine.State state, String message) {
         runOnUiThread(() -> {
+            if (console == null) return;
             if (message != null) {
                 status = message;
             }
+            updateSessionTimer(state == WorkflowEngine.State.RUNNING);
             switch (state) {
-                case RUNNING:
-                    running = true;
-                    if (startAt == 0) {
-                        startAt = System.currentTimeMillis();
-                    }
-                    handler.removeCallbacks(ticker);
-                    handler.post(ticker);
-                    break;
                 case ROOTED:
                 case KSU_PENDING:
-                    running = false;
                     privilege = "临时 ROOT";
-                    handler.removeCallbacks(ticker);
                     break;
                 case COMPLETE:
-                    running = false;
                     privilege = "KernelSU 已接管";
-                    handler.removeCallbacks(ticker);
                     break;
                 case FAILED:
-                    running = false;
                     privilege = "失败";
-                    handler.removeCallbacks(ticker);
                     break;
                 case PARKED:
-                    running = false;
                     privilege = "已 PARKED（本 boot 不再写内核）";
-                    handler.removeCallbacks(ticker);
                     break;
                 default:
-                    running = false;
-                    handler.removeCallbacks(ticker);
                     break;
             }
             refreshActionLabel();

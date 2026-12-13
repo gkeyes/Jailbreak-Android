@@ -48,4 +48,5 @@ enum class FoldEvent {
 
     /** 在 98260 / 99491 之间切换提权路径（未适配的 99491 会被宿主拒绝并提示原因）。 */
     PATH_SELECT,
+    EXPORT_DETAIL,
 }
