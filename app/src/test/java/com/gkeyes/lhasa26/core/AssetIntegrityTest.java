@@ -42,8 +42,8 @@ public class AssetIntegrityTest {
 
     @Test
     public void expContractMatchesLedger() {
-        assertEquals(196544L, AssetIntegrity.CVE99491_EXP_BYTES);
-        assertEquals("e86ab489a768c4464a8ac27465b2637095173066dc18bbcfab6f68d7544d6960",
+        assertEquals(800696L, AssetIntegrity.CVE99491_EXP_BYTES);
+        assertEquals("d9d885ae13dfac82b29c33f5df3967474c65176877a8532fd12277e0971eed9a",
                 AssetIntegrity.CVE99491_EXP_SHA256);
         assertTrue(AssetIntegrity.hasExpectations(AssetIntegrity.CVE99491_EXP_ASSET));
         assertTrue(AssetIntegrity.verify(AssetIntegrity.CVE99491_EXP_ASSET,

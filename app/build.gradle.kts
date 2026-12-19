@@ -72,10 +72,11 @@ android {
         applicationId = "com.gkeyes.lhasa26"
         minSdk = 37
         targetSdk = 37
-        // 0.4.1-dev：新固定签名身份的首个发布版（折叠屏布局/系统栏对比度修复 + 自适应图标）。
+        // 0.4.2-dev：99491 适配 6.18.21-android17-5-gc3cd730ba182（OS4.0.100.1 Beta），
+        // 98260 在该内核已修复并被守卫拦下。
         // 每次发布都要 bump，否则 Releases 里会一直覆盖同一个 tag。
-        versionCode = 308
-        versionName = "0.4.1-dev"
+        versionCode = 309
+        versionName = "0.4.2-dev"
         resourceConfigurations += listOf("zh", "en")
     }
 

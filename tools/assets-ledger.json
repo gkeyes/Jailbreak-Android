@@ -118,9 +118,9 @@
     {
       "name": "lhasa_99491_profile.json",
       "path": "app/src/main/assets/lhasa_99491_profile.json",
-      "size": 3440,
-      "gitBlobSha1": "55d32f1016ec3ac59c8e29919eebfffa3d332df1",
-      "sha256": "964452609484a5b7d2db9ff115333aff9a65485e497ae38539f5ea2d67bf3e88",
+      "size": 3451,
+      "gitBlobSha1": "425cbed7139c522ca397335f848abe746261d46f",
+      "sha256": "df8ce2dce1f2c6061dd26057c8f15e16d4df46bb96a77920d44d2468db405bab",
       "origin": "device-calibrated",
       "calibration": {
         "device": "lhasa 2608BPX34C (Xiaomi 18 Fold)",
@@ -140,9 +140,9 @@
     {
       "name": "cve99491_exp",
       "path": "app/src/main/assets/cve99491_exp",
-      "size": 196544,
-      "gitBlobSha1": "e945538bd251c2e7cb6dadbae1a459fa26a53d64",
-      "sha256": "e86ab489a768c4464a8ac27465b2637095173066dc18bbcfab6f68d7544d6960",
+      "size": 800696,
+      "gitBlobSha1": "535462bcaba93e9e5199653a4b606ccbf77baf54",
+      "sha256": "e63141acee3cc8cb22646bbe229967d789fdb044fa0ecf23fbbfdb1b2b2e21ed",
       "origin": "repo-build",
       "sourceDraft": "plant/99491/exp_direct.c（direct 引擎 + ko 后端）",
       "license": "GPL-3.0",

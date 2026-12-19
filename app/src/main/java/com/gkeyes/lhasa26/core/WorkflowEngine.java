@@ -593,6 +593,12 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
         if (payloadProcessCount() > 0) {
             throw new IllegalStateException("上次运行的进程仍在运行，请重启设备后重试。");
         }
+        // 6.18.21 Beta（gc3cd730ba182）已合入上游 POSIX timer 修复：98260 的前置漏洞不存在，
+        // 继续跑只会用错误常量写内核。必须在任何写之前拦下，让用户切到 99491。
+        if (!KernelSupport.isTimer98260Supported(kernel)) {
+            throw new IllegalStateException("[98260] 该内核已合入 POSIX timer 修复，98260 链不可用；"
+                    + "请在系统面板把提权路径切换到 99491 后重试。");
+        }
         writeRunMarker(boot);
         String hint = BootGuard.leftoverStageHint(preflight.getOrDefault("STAGE", ""));
         if (!hint.isEmpty()) {

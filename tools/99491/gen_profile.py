@@ -39,7 +39,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT_JSON = ROOT / "app" / "src" / "main" / "assets" / "lhasa_99491_profile.json"
-DEFAULT_REF = ROOT / "app" / "src" / "main" / "assets" / "lhasa_profile.txt"
+DEFAULT_REF = ROOT / "tools" / "99491" / "lhasa_reference.txt"
 DEFAULT_OUT = ROOT / "plant" / "99491" / "profile.h"
 
 KASLR_DEFAULT = 0x200000  # 2 MiB：本机 KASLR 粒度（docs/99491-test-plan.md §7）

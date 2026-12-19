@@ -38,10 +38,13 @@ public final class AssetIntegrity {
     /**
      * 99491 最终 exp（KernelSU v3.3.2 / 32767 适配构建：242 符号表 + selinux_state-7 零词组开窗，
      * 只改 enforcing 字节，不污染 initialized/policy 字段；加载成功后走成功路径，不做破坏性 restore）。
+     *
+     * <p>2026-12-19 重新标定：内核 6.18.21-android17-5-gc3cd730ba182（OS4.0.100.1 Beta），
+     * 符号与 cred call-site 来自官方 boot.img，KSU 符号表按新 kallsyms 重建。
      */
-    public static final long CVE99491_EXP_BYTES = 196544L;
+    public static final long CVE99491_EXP_BYTES = 800696L;
     public static final String CVE99491_EXP_SHA256 =
-            "e86ab489a768c4464a8ac27465b2637095173066dc18bbcfab6f68d7544d6960";
+            "d9d885ae13dfac82b29c33f5df3967474c65176877a8532fd12277e0971eed9a";
 
     /** profile 由 Lead 在 S6/S7 后改 verified=1，size/sha 会变：不做硬编码校验，只用运行时解析。 */
     public static final long PROFILE_BYTES = 0L;

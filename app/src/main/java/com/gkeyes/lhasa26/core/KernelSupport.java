@@ -8,6 +8,19 @@ public final class KernelSupport {
     public static final String[] SUPPORTED_KERNELS = {
             "6.18.21-android17-5-g805aa6adea19-abogki565292102-4k",
             "6.18.21-android17-5-g284297031c53-abogki553682993-4k",
+            "6.18.21-android17-5-g1d099fcb35e0-abogki538445360-4k",
+            "6.18.21-android17-5-gc3cd730ba182-abogki587179908-4k"
+    };
+
+    /**
+     * 98260（POSIX timer UAF）只在这些内核上成立。
+     *
+     * <p>gc3cd730ba182 是 HyperOS OS4.0.100.1 Beta，已合入上游 POSIX timer 修复
+     * （酷安 Oxygen Root v4.4.3 更新说明同样确认默认链不再适用），因此该内核只能走 99491。
+     */
+    public static final String[] TIMER_98260_KERNELS = {
+            "6.18.21-android17-5-g805aa6adea19-abogki565292102-4k",
+            "6.18.21-android17-5-g284297031c53-abogki553682993-4k",
             "6.18.21-android17-5-g1d099fcb35e0-abogki538445360-4k"
     };
 
@@ -23,11 +36,20 @@ public final class KernelSupport {
     }
 
     public static boolean isSupported(String kernel) {
+        return contains(SUPPORTED_KERNELS, kernel);
+    }
+
+    /** 98260 链是否适用于该内核；false 时 {@code runRootChain} 会在任何内核写之前拒绝。 */
+    public static boolean isTimer98260Supported(String kernel) {
+        return contains(TIMER_98260_KERNELS, kernel);
+    }
+
+    private static boolean contains(String[] kernels, String kernel) {
         if (kernel == null) {
             return false;
         }
         String value = kernel.trim();
-        for (String supported : SUPPORTED_KERNELS) {
+        for (String supported : kernels) {
             if (supported.equals(value)) {
                 return true;
             }

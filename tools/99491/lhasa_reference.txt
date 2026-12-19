@@ -1,0 +1,10 @@
+# 99491 标定参考表（release -> stext/etext）。
+#
+# 故意与 app/src/main/assets/lhasa_profile.txt 分开：
+#   lhasa_profile.txt 是 98260 载荷（uaf_plant_replay 等）的编译输入；
+#   6.18.21-android17-5-gc3cd730ba182 已合入上游 POSIX timer 修复，98260 链不再适用，
+#   绝不能把该 release 加进 lhasa_profile.txt，否则将来重建的 98260 载荷会误判为可用。
+#
+# 格式与 lhasa_profile.txt 的 release= 行相同；gen_profile.py 只读取 release/stext/etext。
+release=6.18.21-android17-5-g805aa6adea19-abogki565292102-4k stext=0xffffffc080010000 etext=0xffffffc081360000
+release=6.18.21-android17-5-gc3cd730ba182-abogki587179908-4k stext=0xffffffc080010000 etext=0xffffffc081360000
