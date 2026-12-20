@@ -22,16 +22,10 @@ import java.util.concurrent.Executors;
 public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
     public enum State { IDLE, RUNNING, ROOTED, KSU_PENDING, COMPLETE, FAILED, PARKED }
 
-    public static final String[] STEP_LABELS = {
-            "校验内核", "部署程序", "测量内核地址", "等待系统空闲",
-            "提权执行", "结果验证", "KernelSU 接管"
-    };
-
     /**
      * 99491（CVE-2026-99491 real_cred 链）的步骤标签。
      *
-     * <p>按路径分开，UI 的进度条文案随路径变化；98260 继续用上面的 {@link #STEP_LABELS}，
-     * 一个字都不改。两套长度一致（7 步），{@link #onStep} 的下标语义保持兼容。
+     * <p>98260 渠道已移除，UI 进度条只使用这一套 7 步文案；{@link #onStep} 的下标语义不变。
      */
     public static final String[] STEP_LABELS_99491 = {
             "校验 profile", "部署资产", "预检", "KASLR anchor",
@@ -74,7 +68,7 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
      * 用异步 launch + 轮询（不受 CommandExecutor 单命令 120s 上限约束）。
      */
     private static final long CVE99491_RUN_TIMEOUT_MS = 240000L;
-    private static final long CVE99491_POLL_MS = 400L;
+    private static final long CVE99491_POLL_MS = 150L;
     /** 99491 工作目录：exp/profile/运行时标记都在这里；exp 的 --profile/--workdir 必须传绝对路径。 */
     private static final String CVE99491_DIR = AssetDeployer.CVE99491_DIR;
     private static final String CVE99491_BINARY = CVE99491_DIR + "/" + AssetIntegrity.CVE99491_EXP_ASSET;
@@ -105,7 +99,7 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
     private volatile long lastDeviceRefresh;
     /** 用户选择的路径（持久化值）；运行中被分派链使用。 */
     private volatile RootPath rootPath = RootPath.DEFAULT;
-    /** 本次实际执行的路径；发生 98260 回退后会变成 TIMER_98260，日志导出靠它归因。 */
+    /** 本次实际执行的路径（仅 99491），日志导出靠它归因。 */
     private volatile RootPath activePath = RootPath.DEFAULT;
     /** 最近一次 99491 profile 可用性判定（fail-closed，null 表示还没校验过）。 */
     private volatile Cve99491Profile.Status cve99491Status;
@@ -125,7 +119,7 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
         return state;
     }
 
-    /** 用户选择的提权路径（默认 98260）。 */
+    /** 当前提权路径（仅 99491）。 */
     public RootPath getRootPath() {
         return rootPath;
     }
@@ -137,7 +131,7 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
         }
     }
 
-    /** 本次实际执行的路径；99491 写前失败自动回退后为 TIMER_98260。 */
+    /** 本次实际执行的路径（仅 99491）。 */
     public RootPath getActivePath() {
         return activePath;
     }
@@ -176,17 +170,14 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
         return lastStepLabel;
     }
 
-    /** 按路径取步骤标签（防御性拷贝，调用方改不动常量表）。 */
+    /** 步骤标签（防御性拷贝，调用方改不动常量表）。 */
     public static String[] stepLabels(RootPath path) {
-        if (path == RootPath.WACOM_99491) {
-            return STEP_LABELS_99491.clone();
-        }
-        return STEP_LABELS.clone();
+        return STEP_LABELS_99491.clone();
     }
 
-    /** 部署超时按路径可配置：99491 的资产更大，放宽到 {@link #CVE99491_DEPLOY_TIMEOUT_MS}。 */
+    /** 部署超时（99491 资产更大，使用 {@link #CVE99491_DEPLOY_TIMEOUT_MS}）。 */
     public static long deployTimeoutMs(RootPath path) {
-        return path == RootPath.WACOM_99491 ? CVE99491_DEPLOY_TIMEOUT_MS : DEPLOY_TIMEOUT_MS;
+        return CVE99491_DEPLOY_TIMEOUT_MS;
     }
 
     /**
@@ -264,17 +255,11 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
         return start("root", this::runSelectedRootChain, true);
     }
 
-    /** 按当前选择分派；99491 的写前失败会自动回退到 98260（D4）。 */
+    /** 只保留 99491 链（98260 渠道已移除）。 */
     private void runSelectedRootChain() throws Exception {
-        if (rootPath == RootPath.WACOM_99491) {
-            activePath = RootPath.WACOM_99491;
-            append(RootPath.WACOM_99491.channel() + " 路径选择：" + RootPath.WACOM_99491.label()
-                    + "（CVE-2026-99491，opt-in）");
-            runCve99491Chain();
-            return;
-        }
-        activePath = RootPath.TIMER_98260;
-        runRootChain();
+        activePath = RootPath.WACOM_99491;
+        append(RootPath.WACOM_99491.channel() + " 路径选择：" + RootPath.WACOM_99491.label());
+        runCve99491Chain();
     }
 
     /**
@@ -553,150 +538,6 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
         return true;
     }
 
-    private void runRootChain() throws Exception {
-        long chainStart = System.currentTimeMillis();
-        step(0);
-        status("核对内核");
-        Map<String, String> preflight = fetchPreflightSnapshot();
-        String kernel = preflight.getOrDefault("UNAME", "");
-        append("uname -r = " + kernel);
-        if (!BootGuard.isSupportedKernel(kernel)) {
-            append(BootGuard.kernelWarning(kernel));
-        }
-        String boot = preflight.getOrDefault("BOOT", "");
-        applyBaseline(preflight);
-
-        if (rootBeforeRun) {
-            clearRunMarker();
-            run(BootGuard.clearStageCommand(), true);
-            state = State.COMPLETE;
-            selinuxAfterRoot = enforceNow();
-            append("[跳过] 检测到 /system/bin/su 已可用且为 uid=0 —— 本机已由 KernelSU 接管。");
-            append("[跳过] 不再执行 UAF 提权；如需重新验证请先重启设备。");
-            callbacks.onState(State.COMPLETE,
-                    "已由 KernelSU 接管 · 无需执行 · SELinux " + selinuxAfterRoot);
-            return;
-        }
-
-        if (hasUsableTempRoot()) {
-            append("[复用] 临时 ROOT 仍可用，跳过部署/测量/提权，直接接管 KernelSU。");
-            run(BootGuard.clearFailureCommand(), true);
-            clearRunMarker();
-            state = State.ROOTED;
-            selinuxAfterRoot = enforceNow();
-            // 注意：仍在运行中，接管结束后才发 COMPLETE；这里先给 RUNNING 让 UI 保持计时。
-            callbacks.onState(State.RUNNING, "复用已有临时 ROOT · 正在接管 KernelSU");
-            runKernelSuStep();
-            return;
-        }
-
-        if (payloadProcessCount() > 0) {
-            throw new IllegalStateException("上次运行的进程仍在运行，请重启设备后重试。");
-        }
-        // 6.18.21 Beta（gc3cd730ba182）已合入上游 POSIX timer 修复：98260 的前置漏洞不存在，
-        // 继续跑只会用错误常量写内核。必须在任何写之前拦下，让用户切到 99491。
-        if (!KernelSupport.isTimer98260Supported(kernel)) {
-            throw new IllegalStateException("[98260] 该内核已合入 POSIX timer 修复，98260 链不可用；"
-                    + "请在系统面板把提权路径切换到 99491 后重试。");
-        }
-        writeRunMarker(boot);
-        String hint = BootGuard.leftoverStageHint(preflight.getOrDefault("STAGE", ""));
-        if (!hint.isEmpty()) {
-            append("[上次] " + hint);
-        }
-
-        String recorded = preflight.getOrDefault("FAILED", "").trim();
-        BootGuard.Retry retry = BootGuard.parseFailure(recorded, boot);
-        if (retry == BootGuard.Retry.BLOCKED) {
-            // 99491 链留下的 dirty 记录（dirty99491/parked99491）对 98260 同样生效：
-            // 两条链共享 dirty 标记，但错误信息要按路径说清楚。
-            String sharedDirty = BootGuard.dirtyReason(recorded, boot);
-            if (sharedDirty.contains("99491")) {
-                throw new IllegalStateException("[98260] " + sharedDirty + "。请重启设备后再试。");
-            }
-            throw new IllegalStateException(
-                    "本次开机已发生节点挂树（holding zombie）或内核报错，禁止重跑——重跑会对已释放节点二次 rb_erase，"
-                            + "直接 panic。请重启设备后再试。");
-        }
-        if (retry == BootGuard.Retry.PERMISSIVE_RETRY) {
-            append("（提示）本次开机已为 Permissive，将直接重试 cred 阶段。");
-        }
-
-        step(1);
-        status("部署程序");
-        final DeployGate deployGate = new DeployGate(DEPLOY_TIMEOUT_MS);
-        Thread deploy = new Thread(() -> {
-            try {
-                deployer.stageAll();
-                deployGate.markCompleted();
-            } catch (Throwable error) {
-                deployGate.fail(error);
-            }
-        }, "lhasa-deploy");
-        deploy.start();
-        DeployGate.Result deployResult = deployGate.await(deploy);
-        if (deployResult != DeployGate.Result.READY) {
-            // 先真正停掉写入，确认线程退出，再进入失败清理——否则旧任务会在清理之后把文件写回去。
-            deployer.cancel();
-            deploy.interrupt();
-            try {
-                deploy.join(DEPLOY_JOIN_MS);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-            }
-            if (deploy.isAlive()) {
-                append("[部署] 取消后部署线程仍未退出——本轮不再继续，请重启设备后再试");
-            } else {
-                append("[部署] 已取消，并确认部署线程退出");
-            }
-            recordFailedBoot(boot, false);
-            throw new IllegalStateException("部署未完成（" + deployResult + "）· 请重启后重试");
-        }
-
-        step(2);
-        status("测量本次开机的内核地址");
-        String addressArgument = measureAddress(boot);
-
-        step(3);
-        status("等待系统空闲");
-        waitForIdle();
-
-        step(4);
-        status("提权执行中，请稍候");
-        run(BootGuard.markCommand("payload"), true);
-        String failureReason = runPayload(addressArgument, boot);
-        if (failureReason != null) {
-            stopPayload();
-            if (!failureReason.isEmpty()) {
-                throw new IllegalStateException(failureReason);
-            }
-            recordFailedBoot(boot, false);
-            throw new IllegalStateException("提权失败 · 请重启设备");
-        }
-
-        step(5);
-        status("验证");
-        CommandResult verify = run(SU_CLIENT + " -c 'id; getenforce; grep CapEff /proc/self/status'", false);
-        append(verify.output);
-        if (!isRoot(verify.output)) {
-            recordFailedBoot(boot, false);
-            throw new IllegalStateException("rootd 无响应 · 请重启设备");
-        }
-        run(BootGuard.clearFailureCommand(), true);
-        clearRunMarker();
-        run(BootGuard.clearStageCommand(), true);
-        state = State.ROOTED;
-        selinuxAfterRoot = enforceNow();
-        callbacks.onStatus("已获得临时 ROOT · SELinux " + selinuxAfterRoot);
-        append("临时 ROOT 已就绪。");
-        append("[归因] 开始时为 shell（未持有 root），结束时获得 uid=0 · SELinux "
-                + (enforceBeforeRun.isEmpty() ? "?" : enforceBeforeRun) + " → " + selinuxAfterRoot);
-        append(String.format(Locale.US, "[耗时] 从点击到临时 ROOT 就绪 %.1fs",
-                (System.currentTimeMillis() - chainStart) / 1000.0));
-        append("[下一步] 自动接管 KernelSU（会加载内核模块，可能重启）。");
-        runKernelSuStep();
-    }
-
     // ---- 99491（CVE-2026-99491 real_cred）链 ----
 
     /**
@@ -739,10 +580,8 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
         }
         // 2) 已由 KernelSU 接管（su 可用）：无需执行；clean boot 检查已覆盖"模块 Live"的常态。
         if (rootBeforeRun) {
-            clearRunMarker();
-            run(BootGuard.clearStageCommand(), true);
             state = State.COMPLETE;
-            selinuxAfterRoot = enforceNow();
+            selinuxAfterRoot = clearMarkersAndReadEnforce(false);
             append(channel + " [跳过] 检测到 su 已可用且为 uid=0 —— 本机已由 KernelSU 接管。");
             append(channel + " [跳过] 不再执行 99491；如需重新验证请先重启设备。");
             callbacks.onState(State.COMPLETE,
@@ -774,13 +613,11 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
                 RootPath.WACOM_99491, listAssetNames());
         if (!missing.isEmpty()) {
             append(channel + " [预检] APK 缺少 99491 必需资产：" + missing);
-            fallbackTo98260(channel + " 资产缺失（" + missing + "）");
-            return;
+            throw new IllegalStateException(channel + " 资产缺失（" + missing + "）· 未写入内核");
         }
 
         // 6) 部署：exp/profile → /data/local/tmp/cve99491/，ko/ksud → /data/local/tmp/（带 size/sha256 校验）。
-        writeRunMarker(boot);
-        writeStageQuietly("99491-deploy");
+        markRunAndStage(boot, "99491-deploy");
         step(1);
         status(channel + " 部署资产（exp/profile/ko/ksud）");
         DeployGate deployed = deployAssets(RootPath.WACOM_99491,
@@ -795,17 +632,16 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
             }
             run(BootGuard.clearStageCommand(), true);
             if (deployAlive) {
-                throw new IllegalStateException(channel + " 部署线程取消后仍未退出——禁止回退或继续，"
+                throw new IllegalStateException(channel + " 部署线程取消后仍未退出——禁止继续，"
                         + "请重启设备后再试");
             }
-            fallbackTo98260(channel + " 资产部署失败（" + deployed.outcome() + "）");
-            return;
+            throw new IllegalStateException(channel + " 资产部署失败（" + deployed.outcome()
+                    + "）· 未写入内核，可重试");
         }
 
         // 7) 运行 direct 引擎：--stage=root 一次做完 cred/fsuid/caps/SELinux 窗口/KO 载入/su 验收。
         step(2);
         status(channel + " 提权执行中（--stage=root，KO 后端），请勿中断");
-        writeStageQuietly("99491-run");
         append(channel + " 运行（cwd=" + CVE99491_DIR + "）：" + cve99491RunCommand());
         CveRunResult runResult = runCve99491Binary(channel);
         String output = runResult.output;
@@ -816,7 +652,10 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
         append(channel + " 裁决=" + decision + " · " + RootPathDecision.describe(decision));
         // permissive 路径的期望：模块 Loaded 后 KSU 自己把 Enforcing 设回（exp 走成功路径、
         // 不做破坏性 restore）。这里只记录观测值，失败分类不变。
-        String enforceAfterExp = enforceNow();
+        String enforceAfterExp = enforceFromExpOutput(output);
+        if (enforceAfterExp.isEmpty()) {
+            enforceAfterExp = enforceNow();
+        }
         append(channel + " [SELinux] exp 结束后 getenforce=" + enforceAfterExp
                 + (BootGuard.isEnforcing(enforceAfterExp)
                 ? "（KSU 已自行恢复 Enforcing；permissive 窗口已关闭）"
@@ -868,7 +707,7 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
     private CveRunResult runCve99491Binary(String channel) throws Exception {
         payloadLines.clear();
         payloadStartAt = System.currentTimeMillis();
-        run("rm -f " + CVE99491_RUN_LOG + "; "
+        run(BootGuard.markCommand("99491-run") + "; rm -f " + CVE99491_RUN_LOG + "; "
                 + BootGuard.launchCommand(cve99491RunCommand(), "", CVE99491_RUN_LOG), true);
         Thread.sleep(CVE99491_POLL_MS);
         long deadline = System.currentTimeMillis() + CVE99491_RUN_TIMEOUT_MS;
@@ -1052,11 +891,8 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
                                        String contextNote, boolean degraded,
                                        boolean finishAttempted, String finishError)
             throws Exception {
-        run(BootGuard.clearFailureCommand(), true);
-        clearRunMarker();
-        run(BootGuard.clearStageCommand(), true);
         state = State.COMPLETE;
-        selinuxAfterRoot = enforceNow();
+        selinuxAfterRoot = clearMarkersAndReadEnforce(true);
         append(channel + " [f] su_check / MODULE_LOADED 命中：KernelSU 模块已接管");
         if (finishAttempted) {
             append(channel + " [ksud] 已执行 userspace 收尾（late-load --allow-shell --kmi "
@@ -1073,7 +909,7 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
             append(channel + " su 验收通过："
                     + (contextNote.isEmpty() ? "uid=0 · u:r=ksu:s0" : contextNote));
         }
-        append(channel + " 临时提权链（direct 引擎 + ko 后端）成功，本次未使用 98260");
+        append(channel + " 临时提权链（direct 引擎 + ko 后端）成功");
         append(channel + " SELinux " + selinuxAfterRoot);
         append(String.format(Locale.US, "[耗时] 99491 链从点击到接管 %.1fs · path=%s",
                 (System.currentTimeMillis() - startedAt) / 1000.0, RootPath.WACOM_99491.key()));
@@ -1090,13 +926,14 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
         callbacks.onState(State.COMPLETE, message);
     }
 
-    /** 按裁决落地：回退 98260 / PARKED / dirty boot。 */
+    /** 按裁决落地：写前失败（可重试）/ PARKED / dirty boot。 */
     private void settleCve99491Failure(String channel, RootPathDecision.Decision decision, String boot)
             throws Exception {
         switch (decision) {
-            case FALLBACK_98260:
-                fallbackTo98260(channel + " 零内核写之前失败");
-                return;
+            case PRE_WRITE_FAILURE:
+                run(BootGuard.clearStageCommand(), true);
+                append(channel + " 零内核写之前失败：内核未改动，可安全重试");
+                throw new IllegalStateException(channel + " 零内核写之前失败 · 未写入内核，可重试");
             case PARKED:
                 recordCve99491Failure(BootGuard.Cve99491Failure.PARKED, boot);
                 run(BootGuard.clearStageCommand(), true);
@@ -1108,7 +945,7 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
                 recordCve99491Failure(BootGuard.Cve99491Failure.WRITE_FAILURE, boot);
                 run(BootGuard.clearStageCommand(), true);
                 state = State.FAILED;
-                append(channel + " 写内核后失败：本次开机已置 dirty（两条链共享），禁止重跑");
+                append(channel + " 写内核后失败：本次开机已置 dirty，禁止重跑");
                 append(channel + " 必须重启设备；重启前不要再点任何提权按钮");
                 callbacks.onState(State.FAILED, "99491 写内核后失败 · dirty boot · 必须重启设备");
                 return;
@@ -1140,18 +977,6 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
         } catch (Exception ignored) {
             // 记录失败不能掩盖原始错误；UI 仍会提示必须重启。
         }
-    }
-
-    /** 写前失败的自动回退：切回 98260 链继续，内核此时应处于干净状态。 */
-    private void fallbackTo98260(String reason) throws Exception {
-        append("[99491] " + reason);
-        append("[回退] 符合 D4：零内核写之前失败 → 自动回退 98260（定时器链），无需重启");
-        callbacks.onStatus("99491 写前失败 · 自动回退 98260");
-        activePath = RootPath.TIMER_98260;
-        mirroredStage = "";
-        payloadLines.clear();
-        run(BootGuard.clearStageCommand(), true);
-        runRootChain();
     }
 
     /** 99491 二进制输出统一带 `[99491] ` 通道前缀（§10），并按行去重（轮询会重复读到同一行）。 */
@@ -1619,6 +1444,72 @@ public final class WorkflowEngine implements AssetDeployer.WorkflowLog {
         } catch (Exception ignored) {
             // Best effort only.
         }
+    }
+
+    /** 99491：RUN_MARKER 与 STAGE_FILE 合并成一条命令写入（省一次 Shizuku 进程启动）。 */
+    private void markRunAndStage(String boot, String stage) {
+        StringBuilder command = new StringBuilder();
+        if (boot != null && !boot.isEmpty()) {
+            command.append("echo '").append(boot).append(' ')
+                    .append(System.currentTimeMillis()).append("' > ").append(RUN_MARKER);
+        }
+        if (stage != null && !stage.isEmpty()) {
+            if (command.length() > 0) {
+                command.append("; ");
+            }
+            command.append(BootGuard.markCommand(stage));
+        }
+        if (command.length() == 0) {
+            return;
+        }
+        try {
+            run(command.toString(), true);
+        } catch (Exception ignored) {
+            // 诊断面包屑失败不影响主流程。
+        }
+    }
+
+    /** 一次性清理失败/run/stage 标记并顺带读取 SELinux 状态（省 3 条命令）。 */
+    private String clearMarkersAndReadEnforce(boolean clearFailure) {
+        StringBuilder command = new StringBuilder();
+        if (clearFailure) {
+            command.append(BootGuard.clearFailureCommand()).append("; ");
+        }
+        command.append("rm -f ").append(RUN_MARKER).append("; ")
+                .append(BootGuard.clearStageCommand()).append("; ")
+                .append("echo \"__ENFORCE__=$(getenforce 2>/dev/null)\"");
+        try {
+            String output = run(command.toString(), true).output;
+            String enf = extractKv(output, "__ENFORCE__=");
+            if (!enf.isEmpty()) {
+                return enf;
+            }
+        } catch (Exception ignored) {
+            // 清理失败时退回单独读取。
+        }
+        return enforceNow();
+    }
+
+    /** 从 exp 输出读取它最后看到的 enforce（成功路径免一次 getenforce 命令）。 */
+    private static String enforceFromExpOutput(String output) {
+        if (output == null || output.isEmpty()) {
+            return "";
+        }
+        String observed = "";
+        for (String raw : output.split("\\n")) {
+            String line = raw.trim();
+            int index = line.indexOf("enforce=");
+            if (index < 0) {
+                continue;
+            }
+            String value = line.substring(index + "enforce=".length());
+            if (value.startsWith("1")) {
+                observed = "Enforcing";
+            } else if (value.startsWith("0")) {
+                observed = "Permissive";
+            }
+        }
+        return observed;
     }
 
     private void recordFailedBoot(String boot, boolean abort) {

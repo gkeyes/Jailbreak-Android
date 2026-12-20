@@ -72,11 +72,10 @@ android {
         applicationId = "com.gkeyes.lhasa26"
         minSdk = 37
         targetSdk = 37
-        // 0.4.2-dev：99491 适配 6.18.21-android17-5-gc3cd730ba182（OS4.0.100.1 Beta），
-        // 98260 在该内核已修复并被守卫拦下。
-        // 每次发布都要 bump，否则 Releases 里会一直覆盖同一个 tag。
-        versionCode = 309
-        versionName = "0.4.2-dev"
+        // 0.4.3-dev：98260 渠道移除，只保留 99491；提速版（fast euid/ids、缩短等待与轮询、
+        // 批量资产校验）。每次发布都要 bump，否则 Releases 里会一直覆盖同一个 tag。
+        versionCode = 310
+        versionName = "0.4.3-dev"
         resourceConfigurations += listOf("zh", "en")
     }
 

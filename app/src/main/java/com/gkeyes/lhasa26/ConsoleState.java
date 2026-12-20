@@ -11,7 +11,6 @@ import com.gkeyes.lhasa26.ui.FoldUiState;
  */
 final class ConsoleState {
 
-    static final String PATH_TIMER_98260 = "TIMER_98260";
     static final String PATH_WACOM_99491 = "WACOM_99491";
 
     private String status = "准备就绪";
@@ -25,7 +24,7 @@ final class ConsoleState {
     private String kernel = "—";
     private String compatibility = "待检测";
     private String latest = "";
-    private String pathKey = PATH_TIMER_98260;
+    private String pathKey = PATH_WACOM_99491;
     private String pathNote = "";
     private boolean pathAvailable;
     private boolean running;
@@ -69,7 +68,8 @@ final class ConsoleState {
     }
 
     void setPathKey(String key) {
-        pathKey = PATH_WACOM_99491.equals(key) ? PATH_WACOM_99491 : PATH_TIMER_98260;
+        // 98260 渠道已移除；旧版遗留值（TIMER_98260）和未知值都归一到 99491。
+        pathKey = PATH_WACOM_99491;
         recompute();
     }
 
@@ -147,9 +147,12 @@ final class ConsoleState {
         return kernel;
     }
 
-    /** 98260 恒可运行；99491 需要 profile 校验通过（fail-closed）。 */
+    /**
+     * 99491 需要 profile 校验通过（fail-closed）；但 Shizuku 还没授权时仍允许点主按钮，
+     * 因为点击的第一步就是去拉起 Shizuku 并请求授权。
+     */
     private boolean selectedPathRunnable() {
-        return !PATH_WACOM_99491.equals(pathKey) || pathAvailable;
+        return pathAvailable || !shizukuGranted;
     }
 
     private void recompute() {
@@ -162,15 +165,13 @@ final class ConsoleState {
         } else if ("PARKED".equals(rootStateKey)) {
             actionLabel = "已 PARKED · 请重启设备";
         } else if (!selectedPathRunnable()) {
-            actionLabel = "99491 未适配 · 请切换路径";
+            actionLabel = "99491 未适配";
         } else if (!shizukuAlive) {
             actionLabel = "开启 Shizuku 并授权";
         } else if (!shizukuGranted) {
             actionLabel = "授权 Shizuku";
-        } else if (PATH_WACOM_99491.equals(pathKey)) {
-            actionLabel = "一键临时 ROOT · 99491";
         } else {
-            actionLabel = "一键临时 ROOT";
+            actionLabel = "一键临时 ROOT · 99491";
         }
     }
 

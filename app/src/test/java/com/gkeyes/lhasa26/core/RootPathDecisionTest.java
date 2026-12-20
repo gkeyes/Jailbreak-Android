@@ -7,9 +7,9 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 /**
- * 回退裁决（docs/99491-test-plan.md §3 D4 + Lead 最终流程）的纯逻辑验收。
+ * 失败裁决（docs/99491-test-plan.md §3 D4 + Lead 最终流程）的纯逻辑验收。
  *
- * <p>核心不变量：只有"零内核写之前"的失败允许自动回退 98260；只要 direct 引擎已经 fire
+ * <p>核心不变量：只有"零内核写之前"的失败判为可重试；只要 direct 引擎已经 fire
  * （PARKED 记录 / `[+] cred`、`[+] fsuid`、`[+] caps`、SELinux 窗口、`[ko]`、`MODULE_LOADED` 等），
  * 或者出现 panic / 超时 / 无法归因的输出，就必须置 dirty 并要求重启。
  */
@@ -50,17 +50,17 @@ public class RootPathDecisionTest {
     }
 
     @Test
-    public void preWriteFailureFallsBackTo98260() {
-        assertEquals(RootPathDecision.Decision.FALLBACK_98260,
+    public void preWriteFailureIsRetryable() {
+        assertEquals(RootPathDecision.Decision.PRE_WRITE_FAILURE,
                 RootPathDecision.decide(PRE_WRITE + "\n[!] anchor failed"));
-        assertEquals(RootPathDecision.Decision.FALLBACK_98260,
+        assertEquals(RootPathDecision.Decision.PRE_WRITE_FAILURE,
                 RootPathDecision.decide("[p] profile_ok release=x\n[p] precheck failed"));
-        assertEquals(RootPathDecision.Decision.FALLBACK_98260,
+        assertEquals(RootPathDecision.Decision.PRE_WRITE_FAILURE,
                 RootPathDecision.decide("PROFILE_MISMATCH release differs"));
-        assertEquals(RootPathDecision.Decision.FALLBACK_98260,
+        assertEquals(RootPathDecision.Decision.PRE_WRITE_FAILURE,
                 RootPathDecision.decide(PRE_WRITE + "\nleak failed"));
-        // 旧 real_cred 契约的写前失败同样允许回退
-        assertEquals(RootPathDecision.Decision.FALLBACK_98260,
+        // 旧 real_cred 契约的写前失败同样判为可重试
+        assertEquals(RootPathDecision.Decision.PRE_WRITE_FAILURE,
                 RootPathDecision.decide("[p] profile_ok release=x\n[!] anchor failed"));
     }
 

@@ -10,13 +10,13 @@ import org.junit.Test;
 
 public class ConsoleStateTest {
 
+    /** 已被移除的旧路径键，仅用于验证会话归因快照与旧值归一。 */
+    private static final String LEGACY_PATH = "TIMER_98260";
+
     /** core、宿主、界面模块各存了一份路径键，这里把它们锁在一起，避免再出现多份真相。 */
     @Test
     public void pathKeysMatchCoreEnumAndUiModule() {
-        assertEquals(com.gkeyes.lhasa26.core.RootPath.TIMER_98260.key(), ConsoleState.PATH_TIMER_98260);
         assertEquals(com.gkeyes.lhasa26.core.RootPath.WACOM_99491.key(), ConsoleState.PATH_WACOM_99491);
-        assertEquals(ConsoleState.PATH_TIMER_98260,
-                com.gkeyes.lhasa26.ui.FoldUiStateKt.ROOT_PATH_TIMER_98260);
         assertEquals(ConsoleState.PATH_WACOM_99491,
                 com.gkeyes.lhasa26.ui.FoldUiStateKt.ROOT_PATH_WACOM_99491);
     }
@@ -59,8 +59,8 @@ public class ConsoleStateTest {
         LogReport report = session.snapshot("0.4.1-dev", 1200, true, chain,
                 "lhasa", "OS4.0.32.0.XPNCNXM", "6.18.21-android17");
 
-        // 会话结束、用户切回 98260，旧快照仍然记录 99491。
-        session.begin(5000, ConsoleState.PATH_TIMER_98260, ConsoleSession.KIND_RUN);
+        // 会话结束后又开了新一轮，旧快照仍然记录 99491。
+        session.begin(5000, LEGACY_PATH, ConsoleSession.KIND_RUN);
         session.append("新一轮\n");
 
         String formatted = report.format();
@@ -78,14 +78,14 @@ public class ConsoleStateTest {
     @Test
     public void retrySessionOmitsActivePathAndChainElapsed() {
         ConsoleSession session = new ConsoleSession();
-        session.begin(1000, ConsoleState.PATH_TIMER_98260, ConsoleSession.KIND_RETRY);
+        session.begin(1000, ConsoleState.PATH_WACOM_99491, ConsoleSession.KIND_RETRY);
         session.append("重试接管\n");
         session.finish(1500);
         LogReport.ChainResult chain = new LogReport.ChainResult(
                 ConsoleState.PATH_WACOM_99491, 41_000L, "接管 KernelSU", null);
         String formatted = session.snapshot("1.0", 1500, false, chain, "lhasa", "OS", "6.18").format();
         assertEquals(true, formatted.contains("kind=retry_ksu"));
-        assertEquals(true, formatted.contains("root_path=TIMER_98260"));
+        assertEquals(true, formatted.contains("root_path=WACOM_99491"));
         assertEquals(false, formatted.contains("active_path"));
         assertEquals(false, formatted.contains("chain_elapsed_ms"));
         assertEquals(true, formatted.contains("stage=接管 KernelSU"));
@@ -96,12 +96,12 @@ public class ConsoleStateTest {
     public void maintenanceSessionHasNoChainFieldsAndZeroElapsed() {
         ConsoleSession session = new ConsoleSession();
         long now = 1000;
-        session.begin(now, ConsoleState.PATH_TIMER_98260, ConsoleSession.KIND_MAINTENANCE);
+        session.begin(now, ConsoleState.PATH_WACOM_99491, ConsoleSession.KIND_MAINTENANCE);
         session.append("维护：已提交清理请求\n");
         session.finish(now);
         String formatted = session.snapshot("1.0", now + 3_600_000L, false).format();
         assertEquals(true, formatted.contains("kind=maintenance"));
-        assertEquals(true, formatted.contains("root_path=TIMER_98260"));
+        assertEquals(true, formatted.contains("root_path=WACOM_99491"));
         assertEquals(true, formatted.contains("elapsed_ms=0"));
         assertEquals(false, formatted.contains("stage="));
         assertEquals(false, formatted.contains("profile_sha256"));
@@ -123,14 +123,14 @@ public class ConsoleStateTest {
     @Test
     public void nonChainSessionsCarryNoChainAttribution() {
         ConsoleSession session = new ConsoleSession();
-        session.begin(1000, ConsoleState.PATH_TIMER_98260, ConsoleSession.KIND_DIAGNOSE);
+        session.begin(1000, ConsoleState.PATH_WACOM_99491, ConsoleSession.KIND_DIAGNOSE);
         session.append("诊断完成\n");
         session.finish(1500);
         LogReport.ChainResult stale = new LogReport.ChainResult(
                 ConsoleState.PATH_WACOM_99491, 41_000L, "验证", "sha-abc");
         String formatted = session.snapshot("1.0", 1500, false, stale).format();
         assertEquals(true, formatted.contains("elapsed_ms=500"));
-        assertEquals(true, formatted.contains("root_path=TIMER_98260"));
+        assertEquals(true, formatted.contains("root_path=WACOM_99491"));
         assertEquals(false, formatted.contains("active_path"));
         assertEquals(false, formatted.contains("stage="));
         assertEquals(false, formatted.contains("profile_sha256"));
@@ -141,20 +141,19 @@ public class ConsoleStateTest {
     @Test
     public void profileRelevanceUsesSessionStartPath() {
         ConsoleSession run = new ConsoleSession();
-        run.begin(0, ConsoleState.PATH_TIMER_98260, ConsoleSession.KIND_RUN);
-        assertEquals(false, run.profileRelevant(ConsoleState.PATH_TIMER_98260));
-        // 99491 自动回退到 98260：会话开始时选的是 99491，仍算相关。
-        assertEquals(true, run.profileRelevant(ConsoleState.PATH_WACOM_99491));
         run.begin(0, ConsoleState.PATH_WACOM_99491, ConsoleSession.KIND_RUN);
-        assertEquals(true, run.profileRelevant(ConsoleState.PATH_TIMER_98260));
+        assertEquals(true, run.profileRelevant(ConsoleState.PATH_WACOM_99491));
+        assertEquals(true, run.profileRelevant(""));
 
         ConsoleSession retry = new ConsoleSession();
         retry.begin(0, ConsoleState.PATH_WACOM_99491, ConsoleSession.KIND_RETRY);
-        assertEquals(true, retry.profileRelevant(ConsoleState.PATH_TIMER_98260));
+        assertEquals(true, retry.profileRelevant(ConsoleState.PATH_WACOM_99491));
 
-        ConsoleSession retryTimer = new ConsoleSession();
-        retryTimer.begin(0, ConsoleState.PATH_TIMER_98260, ConsoleSession.KIND_RETRY);
-        assertEquals(false, retryTimer.profileRelevant(ConsoleState.PATH_TIMER_98260));
+        // 旧版在 98260 路径上开始的会话：导出时即使当前已是 99491，也按旧路径归因。
+        ConsoleSession legacy = new ConsoleSession();
+        legacy.begin(0, LEGACY_PATH, ConsoleSession.KIND_RETRY);
+        assertEquals(false, legacy.profileRelevant(LEGACY_PATH));
+        assertEquals(true, legacy.profileRelevant(ConsoleState.PATH_WACOM_99491));
 
         ConsoleSession diag = new ConsoleSession();
         diag.begin(0, ConsoleState.PATH_WACOM_99491, ConsoleSession.KIND_DIAGNOSE);
@@ -190,21 +189,22 @@ public class ConsoleStateTest {
     public void grantedShizukuEnablesPrimaryButton() {
         ConsoleState ui = new ConsoleState();
         ui.setShizuku(true, true);
+        ui.setPathAvailability(true, "");
         FoldUiState state = ui.toUiState("", "1.0");
         assertEquals("已授权", state.getAuthorization());
-        assertEquals("一键临时 ROOT", state.getActionLabel());
+        assertEquals("一键临时 ROOT · 99491", state.getActionLabel());
         assertTrue(state.getPrimaryEnabled());
         assertTrue(state.getDiagnosticEnabled());
     }
 
     @Test
-    public void unavailableExperimentPathBlocksBothButtons() {
+    public void unavailablePathBlocksBothButtons() {
         ConsoleState ui = new ConsoleState();
         ui.setShizuku(true, true);
         ui.setPathKey(ConsoleState.PATH_WACOM_99491);
         ui.setPathAvailability(false, "profile sha256 不匹配");
         FoldUiState state = ui.toUiState("", "1.0");
-        assertEquals("99491 未适配 · 请切换路径", state.getActionLabel());
+        assertEquals("99491 未适配", state.getActionLabel());
         assertEquals("profile sha256 不匹配", state.getRootPathNote());
         assertFalse(state.getPrimaryEnabled());
         assertFalse(state.getDiagnosticEnabled());
@@ -250,6 +250,7 @@ public class ConsoleStateTest {
     public void runningDisablesActionsAndShowsProgress() {
         ConsoleState ui = new ConsoleState();
         ui.setShizuku(true, true);
+        ui.setPathAvailability(true, "");
         ui.setRootStateKey("RUNNING");
         ui.setStep("测量本次开机的内核地址");
         ui.setRunning(true);

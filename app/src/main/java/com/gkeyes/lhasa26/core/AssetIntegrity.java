@@ -44,7 +44,7 @@ public final class AssetIntegrity {
      */
     public static final long CVE99491_EXP_BYTES = 800696L;
     public static final String CVE99491_EXP_SHA256 =
-            "d9d885ae13dfac82b29c33f5df3967474c65176877a8532fd12277e0971eed9a";
+            "dc483f52c5380bdf0c6e0174e3859c84cfa5407e2854212f0d442c122cf6564c";
 
     /** profile 由 Lead 在 S6/S7 后改 verified=1，size/sha 会变：不做硬编码校验，只用运行时解析。 */
     public static final long PROFILE_BYTES = 0L;

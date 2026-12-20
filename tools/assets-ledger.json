@@ -141,15 +141,15 @@
       "name": "cve99491_exp",
       "path": "app/src/main/assets/cve99491_exp",
       "size": 800696,
-      "gitBlobSha1": "0cf268e3ac2703b349008ad9255336b660e5dfbd",
-      "sha256": "d9d885ae13dfac82b29c33f5df3967474c65176877a8532fd12277e0971eed9a",
+      "gitBlobSha1": "177ac88560c0cd4202d1065ad94c36269c0fe00c",
+      "sha256": "dc483f52c5380bdf0c6e0174e3859c84cfa5407e2854212f0d442c122cf6564c",
       "origin": "repo-build",
       "sourceDraft": "plant/99491/exp_direct.c（direct 引擎 + ko 后端）",
       "license": "GPL-3.0",
       "inApk": true,
       "usedBy": "core/AssetDeployer → /data/local/tmp/cve99491/cve99491_exp；core/WorkflowEngine 99491 链执行 --stage=root",
       "status": "pinned",
-      "action": "修改 plant/99491/exp_direct.c 后用 plant/99491/build.sh 重建（out17：ver=1 header + sel-7 零词组），并更新 sha"
+      "action": "修改 plant/99491/exp_direct.c 后用 plant/99491/build.sh 重建，并更新 sha；2026-12-20 提速版（fast euid/ids、缩短等待与轮询、批量资产校验）"
     },
     {
       "name": "kernelsu-android17-6.18.ko",

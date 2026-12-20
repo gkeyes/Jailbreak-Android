@@ -1,15 +1,14 @@
 package com.gkeyes.lhasa26.core;
 
 /**
- * 99491 链失败后的处置裁决（docs/99491-test-plan.md §3 D4）：
+ * 99491 链失败后的处置裁决（98260 渠道已移除，不再回退其他链）：
  *
  * <ul>
- *   <li><b>零内核写之前</b>失败 → 允许自动回退 98260（定时器链）。98260 本来就在另一条链上，
- *       此时内核状态没被动过，回退不会放大风险。</li>
+ *   <li><b>零内核写之前</b>失败 → {@link Decision#PRE_WRITE_FAILURE}：内核未被改动，直接报错，
+ *       允许用户在本 boot 内重试。</li>
  *   <li><b>写内核之后</b>失败 → 置 dirty boot，要求重启。写后失败（cred swap / SELinux 窗口 /
  *       模块加载）意味着内核里已经有半截状态，再跑任何一条链都是二次写。</li>
- *   <li>PARKED（本 boot 不再写）→ 不再继续；写前 PARKED 不 dirty（但也不回退，因为 PARKED 的
- *       语义就是本 boot 不该再碰内核），写后 PARKED 一样按 dirty 处理。</li>
+ *   <li>PARKED（本 boot 不再写）→ 不再继续；写前 PARKED 不 dirty，写后 PARKED 一样按 dirty 处理。</li>
  * </ul>
  *
  * <p>证据来自二进制自己打出的标记（§10 契约）：{@code [p] profile_ok}、{@code [p] anchor slide=}
@@ -24,8 +23,8 @@ public final class RootPathDecision {
     public enum Decision {
         /** 二进制报告已接管（su_check 命中）。 */
         SUCCESS,
-        /** 明确证明零内核写之前失败 → 自动回退 98260。 */
-        FALLBACK_98260,
+        /** 明确证明零内核写之前失败 → 内核未改动，可安全重试。 */
+        PRE_WRITE_FAILURE,
         /** PARKED：本次开机不再写内核，要求重启后再跑 99491。 */
         PARKED,
         /** 已发生内核写（或无法归因）→ dirty boot，必须重启。 */
@@ -65,7 +64,7 @@ public final class RootPathDecision {
         }
         boolean kernelWrite = BootGuard.hasCve99491KernelWrite(output);
         // PARKED 是 direct 引擎"本 boot 已 fire"的显式记录：写后失败 → dirty；写前 → PARKED。
-        // 无论哪种都不允许回退 98260（PARKED 的语义就是本 boot 不该再写内核）。
+        // PARKED 的语义就是本 boot 不该再写内核。
         if (BootGuard.hasCve99491Parked(output)) {
             return kernelWrite ? Decision.DIRTY_BOOT : Decision.PARKED;
         }
@@ -78,13 +77,13 @@ public final class RootPathDecision {
         }
         // 写前标记：profile/anchor 阶段确实跑过，但还没到第一次写。
         if (hasPreWriteEvidence(output)) {
-            return Decision.FALLBACK_98260;
+            return Decision.PRE_WRITE_FAILURE;
         }
         // 一点证据都没有：不能证明"零写"，fail-closed。
         return Decision.DIRTY_BOOT;
     }
 
-    /** 输出里是否出现过写前标记（此时失败可安全回退 98260）。 */
+    /** 输出里是否出现过写前标记（此时失败可安全重试）。 */
     public static boolean hasPreWriteEvidence(String tail) {
         if (tail == null || tail.isEmpty()) {
             return false;
@@ -109,8 +108,8 @@ public final class RootPathDecision {
         switch (decision) {
             case SUCCESS:
                 return "二进制报告已接管（su_check 命中）";
-            case FALLBACK_98260:
-                return "零内核写之前失败 → 允许自动回退 98260";
+            case PRE_WRITE_FAILURE:
+                return "零内核写之前失败 → 内核未改动，可重试";
             case PARKED:
                 return "PARKED：本次开机不再写内核，请重启后再试 99491";
             case DIRTY_BOOT:

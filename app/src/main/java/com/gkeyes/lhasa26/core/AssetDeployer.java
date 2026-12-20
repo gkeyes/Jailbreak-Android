@@ -9,28 +9,14 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /** Copies the supplied device-specific payloads through the already-authorized shell. */
 public final class AssetDeployer {
-    /**
-     * Payloads needed before the exploit runs.
-     *
-     * `ksud` is deliberately absent: it is 4.9 MB, only used by the KernelSU step (staged on demand
-     * after root is established), and pulling it through the Shizuku pipe inside the pre-exploit
-     * window costs both time and heap churn.
-     *
-     * `perf_slide` was removed on 2026-11-22: this ROM's SELinux denies `{ kernel }` on
-     * `tclass=perf_event` for `u:r:shell:s0`, so perf kernel sampling can never succeed here.
-     *
-     * `reach_probe` is only needed by diagnosis (staged on demand there), and `lhasa_profile.txt`
-     * is compiled into the upstream binaries by tools/gen_xr_profiles.py.
-     */
-    public static final String[] RUNTIME_ASSETS = {
-            "slide_probe", "uaf_plant_replay", "pc98260-su"
-    };
-
     /**
      * 99491（CVE-2026-99491 real_cred / direct 引擎）的运行时资产。
      *
@@ -89,20 +75,15 @@ public final class AssetDeployer {
         return cancelled;
     }
 
-    /** 某条提权路径需要的运行时资产清单（防御性拷贝，调用方改不动常量表）。 */
+    /** 99491 运行时资产清单（防御性拷贝，调用方改不动常量表）。 */
     public static String[] assetsFor(RootPath path) {
-        if (path == RootPath.WACOM_99491) {
-            return RUNTIME_ASSETS_99491.clone();
-        }
-        return RUNTIME_ASSETS.clone();
+        return RUNTIME_ASSETS_99491.clone();
     }
 
-    /** 包含按需投放资产（99491 需要 ksud）的完整必需清单。 */
+    /** 包含按需投放资产（ksud）的完整必需清单。 */
     public static List<String> requiredAssets(RootPath path) {
         List<String> required = new ArrayList<>(Arrays.asList(assetsFor(path)));
-        if (path == RootPath.WACOM_99491) {
-            required.add(AssetIntegrity.KSUD_ASSET);
-        }
+        required.add(AssetIntegrity.KSUD_ASSET);
         return required;
     }
 
@@ -134,7 +115,7 @@ public final class AssetDeployer {
     }
 
     /**
-     * 落盘权限：可执行资产 0755（exp/ksud/98260 探针），纯数据资产 0644（ko/profile）。
+     * 落盘权限：可执行资产 0755（exp/ksud），纯数据资产 0644（ko/profile）。
      *
      * <p>ko 不需要执行位；profile 更不能带执行位（避免被误当程序跑）。
      */
@@ -146,37 +127,118 @@ public final class AssetDeployer {
         return "755";
     }
 
-    /** 98260 链的部署入口：行为与历史版本完全一致（日志不带通道前缀）。 */
-    public void stageAll() throws Exception {
+    /**
+     * 按需部署 99491 资产：已配置 size/sha256 的资产在设备上校验通过就跳过（ksud 5.2 MB 不重传），
+     * 每次都确保 exp/profile/ko/ksud 就位，日志带 `[99491]` 通道前缀。
+     */
+    public void stageAll(RootPath path) throws Exception {
         cancelled = false;
-        for (String asset : RUNTIME_ASSETS) {
+        String prefix = path.channel() + " ";
+        List<String> assets = requiredAssets(path);
+        java.util.Set<String> current = currentRemoteAssets(assets);
+        for (String asset : assets) {
             if (cancelled) {
-                throw new IllegalStateException("部署已被取消，停止后续写入");
+                throw new IllegalStateException(prefix + "部署已被取消，停止后续写入");
             }
-            stage(asset);
+            if (current.contains(asset)) {
+                log.append(prefix + "跳过 " + remotePath(asset) + "（已存在且校验通过）");
+                continue;
+            }
+            stage(asset, prefix);
         }
     }
 
     /**
-     * 按路径部署：
-     * <ul>
-     *   <li>98260 走原 {@link #stageAll()}（一字不改）；</li>
-     *   <li>99491 走"按需投放"：已配置 size/sha256 的资产在设备上校验通过就跳过（ksud 4.9 MB 不重传），
-     *       每次都确保 exp/profile/ko/ksud 就位，日志带 `[99491]` 通道前缀。</li>
-     * </ul>
+     * 一次远端命令批量检查所有资产（stat + sha256sum）：把 4 次 Shizuku 进程启动压成 1 次。
+     * 有硬编码期望值的资产用 {@link AssetIntegrity} 校验；没有期望值的（profile）与 APK 内
+     * 字节的 size/sha256 比对。任何异常都按"不当前"处理（交给 stage fail-closed）。
      */
-    public void stageAll(RootPath path) throws Exception {
-        if (path == null || path == RootPath.TIMER_98260) {
-            stageAll();
-            return;
+    private java.util.Set<String> currentRemoteAssets(List<String> assetNames) {
+        java.util.Set<String> current = new java.util.HashSet<>();
+        if (assetNames == null || assetNames.isEmpty()) {
+            return current;
         }
-        cancelled = false;
-        String prefix = path.channel() + " ";
-        for (String asset : requiredAssets(path)) {
-            if (cancelled) {
-                throw new IllegalStateException(prefix + "部署已被取消，停止后续写入");
+        StringBuilder command = new StringBuilder();
+        for (String asset : assetNames) {
+            if (command.length() > 0) {
+                command.append("; ");
             }
-            ensure(asset, prefix);
+            String path = remotePath(asset);
+            command.append("p='").append(path).append("'; ")
+                    .append("s=$(stat -c %s \"$p\" 2>/dev/null); ")
+                    .append("h=$(sha256sum \"$p\" 2>/dev/null | cut -d' ' -f1); ")
+                    .append("echo \"__ASSET__=").append(asset).append("|$s|$h\"");
+        }
+        Map<String, String[]> remote = new HashMap<>();
+        try {
+            String output = executor.run(command.toString(), true).output;
+            if (output != null) {
+                for (String line : output.split("\\n")) {
+                    String trimmed = line.trim();
+                    if (!trimmed.startsWith("__ASSET__=")) {
+                        continue;
+                    }
+                    String[] parts = trimmed.substring("__ASSET__=".length()).split("\\|", 3);
+                    if (parts.length == 3) {
+                        remote.put(parts[0], new String[] {parts[1], parts[2]});
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            return current;
+        }
+        for (String asset : assetNames) {
+            String[] stamp = remote.get(asset);
+            if (stamp == null) {
+                continue;
+            }
+            long size;
+            try {
+                size = Long.parseLong(stamp[0].trim());
+            } catch (NumberFormatException bad) {
+                continue;
+            }
+            if (size <= 0L) {
+                continue;
+            }
+            String sha = stamp[1] == null ? "" : stamp[1].trim().toLowerCase(Locale.US);
+            boolean ok;
+            if (AssetIntegrity.hasExpectations(asset)) {
+                ok = AssetIntegrity.verify(asset, size, sha).isOk();
+            } else {
+                String[] local = localAssetStamp(asset);
+                ok = local != null
+                        && Long.parseLong(local[0]) == size
+                        && local[1].equalsIgnoreCase(sha);
+            }
+            if (ok) {
+                current.add(asset);
+            }
+        }
+        return current;
+    }
+
+    /** APK 内资产的实际 {size, sha256}；读不到返回 null。 */
+    private String[] localAssetStamp(String assetName) {
+        MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException unsupported) {
+            return null;
+        }
+        try (InputStream in = assets.open(assetName)) {
+            byte[] buffer = new byte[8192];
+            long total = 0L;
+            int count;
+            while ((count = in.read(buffer)) >= 0) {
+                if (count > 0) {
+                    digest.update(buffer, 0, count);
+                    total += count;
+                }
+            }
+            return new String[] {Long.toString(total), AssetIntegrity.toHex(digest.digest())};
+        } catch (IOException missing) {
+            return null;
         }
     }
 

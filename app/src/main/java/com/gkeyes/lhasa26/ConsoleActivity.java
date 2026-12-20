@@ -74,8 +74,8 @@ public final class ConsoleActivity extends ComponentActivity
     private final Shizuku.OnRequestPermissionResultListener permissionResultListener =
             (code, result) -> refreshAuthorization();
 
-    /** 当前选中的提权路径（持久化到 root_path，默认 98260）。 */
-    private RootPath selectedRootPath = RootPath.TIMER_98260;
+    /** 当前提权路径：只保留 99491（98260 渠道已移除）。 */
+    private RootPath selectedRootPath = RootPath.WACOM_99491;
     private boolean availabilityRequested;
 
     private final Runnable ticker = new Runnable() {
@@ -98,9 +98,8 @@ public final class ConsoleActivity extends ComponentActivity
         engine = new WorkflowEngine(getAssets(), executor, this);
         // 真机标定阶段：debug 包允许 verified=0 的 99491 profile 带警告运行；release 包一律 fail-closed。
         engine.setUnverifiedProfileAllowed(isDebuggableBuild());
-        // 路径选择持久化仿 keep_on：存 string，读不到/非法值回落 98260。
-        selectedRootPath = RootPath.fromKey(
-                getPreferences(MODE_PRIVATE).getString(PREF_ROOT_PATH, null));
+        // 旧版可能存过 root_path=TIMER_98260；RootPath.fromKey 统一归一到 99491。
+        selectedRootPath = RootPath.fromKey(null);
         engine.setRootPath(selectedRootPath);
         ui.setPathKey(selectedRootPath.key());
 
@@ -178,15 +177,9 @@ public final class ConsoleActivity extends ComponentActivity
         }
     }
 
-    /** 当前路径是否可运行：98260 恒可用；99491 取决于 profile 可用性（fail-closed）。 */
+    /** 当前路径是否可运行：99491 取决于 profile 可用性（fail-closed）。 */
     private boolean isSelectedPathAvailable() {
-        return selectedRootPath != RootPath.WACOM_99491 || ui.isPathAvailable();
-    }
-
-    private void persistRootPath() {
-        getPreferences(MODE_PRIVATE).edit()
-                .putString(PREF_ROOT_PATH, selectedRootPath.key())
-                .apply();
+        return ui.isPathAvailable();
     }
 
     private void refreshAuthorization() {
@@ -338,30 +331,6 @@ public final class ConsoleActivity extends ComponentActivity
                 applyKeepScreenOn();
                 render();
                 break;
-            case PATH_SELECT: {
-                if (ui.isRunning()) {
-                    toast("正在运行，暂不能切换提权路径");
-                    break;
-                }
-                RootPath next = selectedRootPath == RootPath.TIMER_98260
-                        ? RootPath.WACOM_99491
-                        : RootPath.TIMER_98260;
-                if (next == RootPath.WACOM_99491 && !ui.isPathAvailable()) {
-                    toast(ui.pathNote().isEmpty()
-                            ? "99491 未适配：profile 未通过校验"
-                            : "99491 不可用：" + ui.pathNote());
-                    break;
-                }
-                selectedRootPath = next;
-                engine.setRootPath(next);
-                persistRootPath();
-                ui.setPathKey(next.key());
-                ui.setStatus(next == RootPath.WACOM_99491
-                        ? "已切换到 99491（CVE-2026-99491 · 实验路径 · opt-in）"
-                        : "已切换到 98260（默认路径 · 稳定）");
-                render();
-                break;
-            }
             default:
                 break;
         }

@@ -14,11 +14,11 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 资产清单按路径分离的验收。
+ * 99491 资产清单的验收。
  *
  * <p>最终流程（Lead 确认）：99491 需要 {@code cve99491_exp} + {@code lhasa_99491_profile.json}
  * （投放到专用工作目录 /data/local/tmp/cve99491）以及 {@code kernelsu-android17-6.18.ko} +
- * {@code ksud}（投放到 /data/local/tmp）；98260 的历史清单/行为不能回归。
+ * {@code ksud}（投放到 /data/local/tmp）。98260 渠道已移除。
  */
 public class AssetDeployerPathTest {
 
@@ -41,20 +41,6 @@ public class AssetDeployerPathTest {
         assertTrue(required.contains("kernelsu-android17-6.18.ko"));
         assertTrue(required.contains(Cve99491Profile.ASSET_NAME));
         assertEquals(4, required.size());
-    }
-
-    @Test
-    public void timerAssetsAreUnchanged() {
-        assertArrayEquals(AssetDeployer.RUNTIME_ASSETS,
-                AssetDeployer.assetsFor(RootPath.TIMER_98260));
-        assertArrayEquals(
-                new String[]{"slide_probe", "uaf_plant_replay", "pc98260-su"},
-                AssetDeployer.assetsFor(RootPath.TIMER_98260));
-        assertArrayEquals(AssetDeployer.RUNTIME_ASSETS,
-                AssetDeployer.assetsFor(null));
-        // 98260 的预部署清单里没有 ksud（按需投放），保持历史语义
-        assertEquals(Arrays.asList(AssetDeployer.RUNTIME_ASSETS),
-                AssetDeployer.requiredAssets(RootPath.TIMER_98260));
     }
 
     @Test
@@ -88,18 +74,12 @@ public class AssetDeployerPathTest {
         List<String> missing = AssetDeployer.missingAssets(RootPath.WACOM_99491, available);
         assertEquals(Arrays.asList("kernelsu-android17-6.18.ko"), missing);
 
-        Set<String> onlyTimer = new HashSet<>(Arrays.asList(
-                "uaf_plant_replay", "slide_probe", "pc98260-su"));
-        missing = AssetDeployer.missingAssets(RootPath.WACOM_99491, onlyTimer);
+        missing = AssetDeployer.missingAssets(RootPath.WACOM_99491, new HashSet<>());
+        assertEquals(4, missing.size());
         assertTrue(missing.contains("cve99491_exp"));
         assertTrue(missing.contains(Cve99491Profile.ASSET_NAME));
         assertTrue(missing.contains("kernelsu-android17-6.18.ko"));
         assertTrue(missing.contains("ksud"));
-
-        // 98260 的缺件检测只看自己的清单（ksud 不在预部署清单里）
-        missing = AssetDeployer.missingAssets(RootPath.TIMER_98260, onlyTimer);
-        assertTrue(missing.isEmpty());
-        assertFalse(AssetDeployer.missingAssets(RootPath.TIMER_98260, new HashSet<>()).isEmpty());
     }
 
     /** 资产生命周期由 Lead 管：代码里不能悄悄依赖 99491 清单以外的资产。 */
@@ -119,9 +99,9 @@ public class AssetDeployerPathTest {
         cve[0] = "tampered";
         assertEquals("cve99491_exp", AssetDeployer.RUNTIME_ASSETS_99491[0]);
 
-        String[] timer = AssetDeployer.assetsFor(RootPath.TIMER_98260);
-        assertNotSame(AssetDeployer.RUNTIME_ASSETS, timer);
-        timer[0] = "tampered";
-        assertEquals("slide_probe", AssetDeployer.RUNTIME_ASSETS[0]);
+        String[] unknown = AssetDeployer.assetsFor(null);
+        assertNotSame(AssetDeployer.RUNTIME_ASSETS_99491, unknown);
+        unknown[0] = "tampered";
+        assertEquals("cve99491_exp", AssetDeployer.RUNTIME_ASSETS_99491[0]);
     }
 }
